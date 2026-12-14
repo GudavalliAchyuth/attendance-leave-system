@@ -1,0 +1,46 @@
+
+# Java and Maven
+**/target/
+*.class
+*.jar
+*.war
+
+# React and Node.js
+**/node_modules/
+**/dist/
+**/coverage/
+*.tsbuildinfo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.jks
+
+# IDE configuration
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# Logs
+*.log
+logs/
+
+# Runtime files
+uploads/
+postgres-data/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
