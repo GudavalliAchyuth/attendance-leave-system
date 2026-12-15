@@ -1,0 +1,305 @@
+package com.calibo.attendance.auth.service;
+
+import com.calibo.attendance.auth.dto.AuthenticatedUserResponse;
+import com.calibo.attendance.auth.dto.LoginRequest;
+import com.calibo.attendance.auth.dto.LoginResponse;
+
+import com.calibo.attendance.auth.mapper.AuthMapper;
+import com.calibo.attendance.auth.model.IssuedRefreshToken;
+import com.calibo.attendance.auth.model.LoginResult;
+import com.calibo.attendance.auth.security.CustomUserDetails;
+
+import com.calibo.attendance.common.enums.Role;
+import com.calibo.attendance.common.exception.UnauthorizedException;
+
+import com.calibo.attendance.learner.entity.Learner;
+import com.calibo.attendance.learner.repository.LearnerRepository;
+
+import com.calibo.attendance.trainer.entity.Trainer;
+import com.calibo.attendance.trainer.repository.TrainerRepository;
+
+import com.calibo.attendance.user.entity.User;
+import com.calibo.attendance.user.repository.UserRepository;
+
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.util.Objects;
+
+@Service
+public class AuthService {
+
+    private static final String INVALID_CREDENTIALS =
+            "Invalid username or password";
+
+    private final AuthenticationManager authenticationManager;
+
+    private final UserRepository userRepository;
+
+    private final LearnerRepository learnerRepository;
+
+    private final TrainerRepository trainerRepository;
+
+    private final PasswordService passwordService;
+
+    private final JwtService jwtService;
+
+    private final RefreshTokenService refreshTokenService;
+
+    private final AuthMapper authMapper;
+
+    private final Clock clock;
+
+    public AuthService(
+            AuthenticationManager authenticationManager,
+            UserRepository userRepository,
+            LearnerRepository learnerRepository,
+            TrainerRepository trainerRepository,
+            PasswordService passwordService,
+            JwtService jwtService,
+            RefreshTokenService refreshTokenService,
+            AuthMapper authMapper,
+            Clock clock) {
+
+        this.authenticationManager =
+                authenticationManager;
+
+        this.userRepository =
+                userRepository;
+
+        this.learnerRepository =
+                learnerRepository;
+
+        this.trainerRepository =
+                trainerRepository;
+
+        this.passwordService =
+                passwordService;
+
+        this.jwtService =
+                jwtService;
+
+        this.refreshTokenService =
+                refreshTokenService;
+
+        this.authMapper =
+                authMapper;
+
+        this.clock =
+                clock;
+    }
+
+    /**
+     * Authenticates a user and issues access
+     * and refresh tokens.
+     */
+    @Transactional
+    public LoginResult login(LoginRequest request) {
+
+        Objects.requireNonNull(
+                request,
+                "Login request is required"
+        );
+
+        if (request.identifier() == null
+                || request.identifier().isBlank()
+                || request.password() == null
+                || request.password().isBlank()
+                || request.password().indexOf('\0') >= 0
+                || !java.nio.charset.StandardCharsets.UTF_8
+                        .newEncoder()
+                        .canEncode(request.password())
+                || request.password().getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8
+                ).length > 72) {
+
+            throw invalidCredentials();
+        }
+
+        Authentication authentication =
+                authenticateCredentials(request);
+
+        if (!authentication.isAuthenticated()
+                || !(authentication.getPrincipal()
+                        instanceof CustomUserDetails principal)) {
+
+            throw invalidCredentials();
+        }
+
+        User user = userRepository
+                .findByIdForUpdate(
+                        principal.getUserId()
+                )
+                .orElseThrow(
+                        this::invalidCredentials
+                );
+
+        if (!user.isActive()) {
+
+            throw invalidCredentials();
+        }
+
+        /*
+         * Recheck the current password after locking
+         * the account to protect against concurrent
+         * password changes.
+         */
+        if (!passwordService.matches(
+                request.password(),
+                user.getPasswordHash()
+        )) {
+
+            throw invalidCredentials();
+        }
+
+        upgradePasswordIfRequired(
+                user,
+                request.password()
+        );
+
+        user.setLastLoginAt(
+                clock.instant()
+        );
+
+        userRepository.save(user);
+
+        AuthenticatedUserResponse authenticatedUser =
+                buildAuthenticatedUser(user);
+
+        String accessToken =
+                jwtService.generateAccessToken(
+                        new CustomUserDetails(user)
+                );
+
+        IssuedRefreshToken refreshToken =
+                refreshTokenService.issueToken(
+                        user.getId()
+                );
+
+        LoginResponse response =
+                authMapper.toLoginResponse(
+                        accessToken,
+                        jwtService
+                                .getAccessTokenExpirationSeconds(),
+                        authenticatedUser
+                );
+
+        return new LoginResult(
+                response,
+                refreshToken
+        );
+    }
+
+    /**
+     * Performs username/email and password
+     * authentication using Spring Security.
+     */
+    private Authentication authenticateCredentials(
+            LoginRequest request) {
+
+        try {
+
+            return authenticationManager.authenticate(
+                    UsernamePasswordAuthenticationToken
+                            .unauthenticated(
+                                    request.identifier(),
+                                    request.password()
+                            )
+            );
+
+        } catch (AuthenticationException exception) {
+
+            throw invalidCredentials();
+        }
+    }
+
+    /**
+     * Upgrades outdated BCrypt hashes when
+     * the password satisfies the current policy.
+     */
+    private void upgradePasswordIfRequired(
+            User user,
+            String rawPassword) {
+
+        if (!passwordService.needsUpgrade(
+                user.getPasswordHash()
+        )) {
+
+            return;
+        }
+
+        try {
+
+            passwordService.validateNewPassword(
+                    rawPassword
+            );
+
+        } catch (
+                com.calibo.attendance.common.exception
+                        .BadRequestException exception
+        ) {
+
+            /*
+             * Existing valid passwords that do not
+             * satisfy the new-password policy remain
+             * usable until the user changes them.
+             */
+            return;
+        }
+
+        user.setPasswordHash(
+                passwordService.encode(rawPassword)
+        );
+    }
+
+    /**
+     * Resolves the user's role-specific profile.
+     */
+    private AuthenticatedUserResponse buildAuthenticatedUser(
+            User user) {
+
+        Long learnerId = null;
+
+        Long trainerId = null;
+
+        if (user.getRole() == Role.LEARNER) {
+
+            learnerId = learnerRepository
+                    .findByUser_Id(user.getId())
+                    .map(Learner::getId)
+                    .orElseThrow(
+                            this::invalidCredentials
+                    );
+        }
+
+        if (user.getRole() == Role.TRAINER) {
+
+            trainerId = trainerRepository
+                    .findByUser_Id(user.getId())
+                    .map(Trainer::getId)
+                    .orElseThrow(
+                            this::invalidCredentials
+                    );
+        }
+
+        return authMapper.toAuthenticatedUser(
+                user,
+                learnerId,
+                trainerId
+        );
+    }
+
+    private UnauthorizedException invalidCredentials() {
+
+        return new UnauthorizedException(
+                INVALID_CREDENTIALS
+        );
+    }
+}

@@ -40,6 +40,12 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
 
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
 management:
   endpoints:
     web:
@@ -50,8 +56,25 @@ management:
     health:
       show-details: never
 
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      issuer: ${JWT_ISSUER:calibo-attendance}
+      audience: ${JWT_AUDIENCE:calibo-attendance-api}
+      access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION:15m}
+
+    auth:
+      bcrypt-strength: ${BCRYPT_STRENGTH:12}
+      refresh-token-expiration: ${REFRESH_TOKEN_EXPIRATION:7d}
+      refresh-cookie-name: ${REFRESH_COOKIE_NAME:attendance_refresh}
+      cookie-secure: ${AUTH_COOKIE_SECURE:true}
+      cookie-same-site: ${AUTH_COOKIE_SAME_SITE:Strict}
+      allowed-origins: ${AUTH_ALLOWED_ORIGINS:http://localhost:5173}
+
 logging:
   level:
     root: INFO
     org.flywaydb: INFO
     org.hibernate.SQL: WARN
+    org.springframework.security: INFO
