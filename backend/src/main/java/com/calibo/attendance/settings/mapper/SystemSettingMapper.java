@@ -1,0 +1,61 @@
+package com.calibo.attendance.settings.mapper;
+
+import com.calibo.attendance.settings.dto.SystemSettingResponse;
+import com.calibo.attendance.settings.dto.ApplicationSettingsResponse;
+import com.calibo.attendance.settings.entity.SystemSetting;
+
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Objects;
+
+@Component
+public class SystemSettingMapper {
+
+    public SystemSettingResponse toResponse(
+            SystemSetting setting
+    ) {
+
+        Objects.requireNonNull(
+                setting,
+                "System setting is required"
+        );
+
+        return new SystemSettingResponse(
+                setting.getSettingKey(),
+                setting.getSettingValue(),
+                setting.getDescription(),
+
+                setting.getUpdatedBy() == null
+                        ? null
+                        : setting.getUpdatedBy().getId(),
+
+                setting.getUpdatedBy() == null
+                        ? null
+                        : setting.getUpdatedBy().getFullName(),
+
+                setting.getUpdatedAt()
+        );
+    }
+
+    public ApplicationSettingsResponse toApplicationSettings(
+            String timezone,
+            int correctionWindowDays,
+            boolean allowMultipleTrainers,
+            List<Integer> defaultWorkingDays,
+            boolean allowPastDateLeaveApplication,
+            boolean trainerApprovalEnabled,
+            boolean notificationsEnabled
+    ) {
+
+        return new ApplicationSettingsResponse(
+                timezone,
+                correctionWindowDays,
+                allowMultipleTrainers,
+                defaultWorkingDays,
+                allowPastDateLeaveApplication,
+                trainerApprovalEnabled,
+                notificationsEnabled
+        );
+    }
+}
