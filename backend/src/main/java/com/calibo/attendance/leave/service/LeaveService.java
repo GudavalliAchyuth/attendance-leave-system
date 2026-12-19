@@ -72,6 +72,35 @@ public class LeaveService {
 
     @Transactional
     public LeaveResponse applyLeave(CreateLeaveRequest request) {
+        return submit(request, null);
+    }
+
+    @Transactional
+    public LeaveResponse applyWithDocument(CreateLeaveRequest request,
+            org.springframework.web.multipart.MultipartFile file) {
+        authorizationService.requireLearner();
+        return submit(request, LeaveUpload.read(file));
+    }
+
+    public LeaveDocument readDocument(Long leaveId) {
+        var application = findLeave(leaveId);
+        requireReadAccess(application);
+        if (authorizationService.getCurrentUser().isTrainer()) {
+            var days = leaveAttendanceService.getWorkingDates(application.getLearner().getId(),
+                    application.getFromDate(), application.getToDate());
+            if (days.isEmpty()) throw new ForbiddenException("No assigned leave dates");
+            days.forEach((day, batch) ->
+                    resourceAuthorizationService.requireTrainerBatchAccess(batch.getId(), day));
+        }
+        var document = entityManager.find(LeaveDocument.class, leaveId);
+        if (document == null) throw new ResourceNotFoundException("Document not found");
+        return document;
+    }
+
+    private LeaveResponse submit(CreateLeaveRequest request, LeaveUpload upload) {
+        if (request.documentKey() != null && !request.documentKey().isBlank()) {
+            throw new BadRequestException("Use the document upload form");
+        }
 
         authorizationService.requireLearner();
 
@@ -139,11 +168,14 @@ public class LeaveService {
                 from,
                 to,
                 request.reason().strip(),
-                normalize(request.documentKey()));
+                upload == null ? null : UUID.randomUUID().toString());
 
         LeaveApplication saved =
                 leaveRepository.saveAndFlush(application);
 
+        if (upload != null) {
+            entityManager.persist(new LeaveDocument(saved.getId(), upload.extension(), upload.bytes()));
+        }
         notificationEventService.onLeaveSubmitted(saved);
 
         return toResponse(saved);
@@ -277,8 +309,17 @@ public Page<LeaveResponse> searchOwnApplications(
             Long learnerId,
             int page,
             int size) {
+        return getApplications(fromDate, toDate, status, learnerId, page, size, "", "");
+    }
 
+    public Page<LeaveResponse> getApplications(LocalDate fromDate, LocalDate toDate,
+            LeaveStatus status, Long learnerId, int page, int size, String batch, String learner) {
         authorizationService.requireAdminOrTrainer();
+        batch = batch == null ? "" : batch.strip();
+        learner = learner == null ? "" : learner.strip();
+        if (batch.length() > 120 || learner.length() > 120) {
+            throw new BadRequestException("Filters accept up to 120 characters");
+        }
 
         if (authorizationService.getCurrentUser().isAdmin()) {
 
@@ -292,7 +333,8 @@ public Page<LeaveResponse> searchOwnApplications(
                         "Invalid date range");
             }
 
-            return leaveRepository.searchLeaveApplications(
+            return leaveRepository.searchFilteredApplications(
+                    batch, learner,
                     fromDate,
                     toDate,
                     status,
@@ -305,7 +347,7 @@ public Page<LeaveResponse> searchOwnApplications(
                 Permission.LEAVE_READ_ASSIGNED);
 
         if (fromDate != null || toDate != null
-                || learnerId != null) {
+                || learnerId != null || !batch.isEmpty() || !learner.isEmpty()) {
 
             throw new BadRequestException(
                     "Trainer listing supports status filtering only");

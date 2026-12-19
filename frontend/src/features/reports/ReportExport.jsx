@@ -296,9 +296,9 @@ export default function ReportExport({
 
           {reportType === 'INDIVIDUAL' && (
             <Alert severity="info">
-              Individual exports contain the
-              attendance summary for the selected
-              period.
+              The first row contains attendance totals. Each matching leave
+              application has its own row with dates, type and status.
+              Reasons, remarks and attachments stay out of the file.
             </Alert>
           )}
         </Stack>

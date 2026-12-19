@@ -146,9 +146,8 @@ export default function TrainerBatchesPage() {
 
       try {
         const result =
-          await assignmentService.getBatchLearners(
+          await assignmentService.getCurrentTrainerRoster(
             selectedBatchId,
-            today,
             { signal: controller.signal }
           );
 
@@ -509,6 +508,12 @@ export default function TrainerBatchesPage() {
                     <TableCell>
                       <Typography fontWeight={600}>
                         {assignment.learner?.fullName}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                        {assignment.email || 'Email unavailable'}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {assignment.phone || 'Phone unavailable'}
                       </Typography>
                     </TableCell>
 

@@ -17,6 +17,8 @@ import {
   EventBusyOutlined,
 } from '@mui/icons-material';
 
+import ReportLeaveHistory from './ReportLeaveHistory';
+
 import KpiCard from '@/components/common/KpiCard';
 
 import LearnerReportTable
@@ -215,6 +217,12 @@ export default function IndividualReportDetails({
           </Box>
         </Stack>
       )}
+
+      <ReportLeaveHistory
+        key={JSON.stringify([learner?.id, report.fromDate, report.toDate])}
+        rows={report.leaveHistory}
+        loading={loading}
+      />
 
       <LearnerReportTable
         title="Batch-wise Attendance Breakdown"

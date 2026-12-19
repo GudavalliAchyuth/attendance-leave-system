@@ -42,6 +42,8 @@ export default function LeaveManagementPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
+  const [batch, setBatch] = useState('');
+  const [learner, setLearner] = useState('');
   const [filters, setFilters] = useState({
     status: 'PENDING',
   });
@@ -137,6 +139,8 @@ export default function LeaveManagementPage() {
       }
 
       if (isAdmin) {
+        if (filters.batch) params.batch = filters.batch;
+        if (filters.learner) params.learner = filters.learner;
         if (filters.fromDate) {
           params.fromDate = filters.fromDate;
         }
@@ -222,6 +226,8 @@ export default function LeaveManagementPage() {
 
     setFilters({
       status,
+      batch: isAdmin ? batch.trim() : '',
+      learner: isAdmin ? learner.trim() : '',
       fromDate: isAdmin ? fromDate : '',
       toDate: isAdmin ? toDate : '',
     });
@@ -230,6 +236,8 @@ export default function LeaveManagementPage() {
   function clearFilters() {
     setStatus('');
     setFromDate('');
+    setBatch('');
+    setLearner('');
     setToDate('');
     setFilterError('');
     setPage(0);
@@ -308,6 +316,17 @@ export default function LeaveManagementPage() {
             spacing={2}
             onSubmit={applyFilters}
           >
+            {isAdmin && (
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField fullWidth label="Batch name or code" value={batch}
+                  helperText="Matches assignments during the leave period"
+                  slotProps={{ htmlInput: { maxLength: 120 } }}
+                  onChange={(event) => setBatch(event.target.value)} />
+                <TextField fullWidth label="Learner name or code" value={learner}
+                  slotProps={{ htmlInput: { maxLength: 120 } }}
+                  onChange={(event) => setLearner(event.target.value)} />
+              </Stack>
+            )}
             {filterError && (
               <Alert severity="error">
                 {filterError}

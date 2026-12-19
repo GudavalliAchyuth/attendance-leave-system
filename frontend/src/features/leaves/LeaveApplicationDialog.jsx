@@ -37,6 +37,7 @@ export default function LeaveApplicationDialog({
   const [toDate, setToDate] =
     useState(today);
 
+  const [file, setFile] = useState(null);
   const [reason, setReason] = useState('');
 
   const [saving, setSaving] = useState(false);
@@ -96,6 +97,11 @@ export default function LeaveApplicationDialog({
       return 'Half-day leave must be for a single date.';
     }
 
+    if (file && (!file.size || file.size > 900 * 1024 ||
+        !/[.](pdf|jpe?g|png)$/i.test(file.name))) {
+      return 'Select a non-empty PDF, JPG or PNG up to 900 KB.';
+    }
+
     if (!reason.trim()) {
       return 'Leave reason is required.';
     }
@@ -129,8 +135,7 @@ export default function LeaveApplicationDialog({
           fromDate,
           toDate,
           reason: reason.trim(),
-          documentKey: null,
-        });
+        }, file);
 
       onSaved(
         'Leave application submitted successfully.',
@@ -296,6 +301,25 @@ export default function LeaveApplicationDialog({
                 },
               }}
             />
+
+            <Box>
+              <Button component="label" variant="outlined" disabled={saving}>
+                {file ? 'Replace document' : 'Attach supporting document'}
+                <input hidden type="file" accept=".pdf,.jpg,.jpeg,.png"
+                  disabled={saving} onChange={(event) => {
+                    const selected = event.target.files?.[0];
+                    if (selected) setFile(selected);
+                    event.target.value = '';
+                    setError('');
+                  }} />
+              </Button>
+              {file && (
+                <Button disabled={saving} onClick={() => setFile(null)}>Remove</Button>
+              )}
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere', mt: 1 }}>
+                {file ? file.name : 'Optional · PDF, JPG or PNG up to 900 KB'}
+              </Typography>
+            </Box>
 
             {leaveType === 'HALF_DAY' && (
               <Alert severity="info">

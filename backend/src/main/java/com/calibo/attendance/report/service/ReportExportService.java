@@ -314,7 +314,9 @@ public class ReportExportService {
                 "Eligible Attendance Days",
                 "Attended Days",
                 "Attendance Percentage",
-                "Calculation Complete");
+                "Calculation Complete",
+                "Row Type", "Application ID", "Leave Type", "Leave From",
+                "Leave To", "Leave Status", "Submitted UTC");
 
         var summary = report.attendanceSummary();
 
@@ -332,11 +334,24 @@ public class ReportExportService {
                 summary.eligibleAttendanceDays(),
                 summary.attendedDays(),
                 summary.attendancePercentage(),
-                summary.calculationComplete());
+                summary.calculationComplete(),
+                "Summary", null, null, null, null, null, null);
 
-        return new ReportTable(
-                headers,
-                List.of(row));
+        if (report.leaveHistory().size() >= MAX_EXPORT_ROWS) {
+            throw new BadRequestException("Too many applications. Select a shorter period.");
+        }
+        List<List<Object>> rows = new ArrayList<>();
+        rows.add(row);
+        for (var application : report.leaveHistory()) {
+            // Leave numeric totals blank on detail rows to avoid double counting.
+            List<Object> detail = new ArrayList<>(row.subList(0, 4));
+            detail.addAll(java.util.Collections.nCopies(10, null));
+            java.util.Collections.addAll(detail, "Leave", application.id().toString(),
+                    application.leaveType(), application.fromDate(), application.toDate(),
+                    application.status(), application.submittedAt());
+            rows.add(detail);
+        }
+        return new ReportTable(headers, rows);
     }
 
     private record ReportTable(

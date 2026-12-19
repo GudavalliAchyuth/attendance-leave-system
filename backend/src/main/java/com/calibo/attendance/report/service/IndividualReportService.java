@@ -113,8 +113,8 @@ public class IndividualReportService {
                         fromDate,
                         toDate);
 
-        var leaveSummary =
-                leaveSummaryService.getLearnerSummary(
+        var leaves =
+                leaveSummaryService.getReportLeaves(
                         learnerId,
                         fromDate,
                         toDate);
@@ -164,7 +164,8 @@ public class IndividualReportService {
                 fromDate,
                 toDate,
                 attendanceSummary,
-                leaveSummary,
+                leaves.summary(),
+                leaves.history(),
                 batchBreakdown,
                 PageResponse.from(attendanceRecords),
                 clock.instant());

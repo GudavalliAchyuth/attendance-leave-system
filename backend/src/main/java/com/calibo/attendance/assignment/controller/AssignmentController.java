@@ -51,6 +51,13 @@ public class AssignmentController {
                 assignmentService.assignTrainer(request));
     }
 
+    @GetMapping("/batches/{batchId}/trainer-roster")
+    @PreAuthorize("hasRole('TRAINER')")
+    public ApiResponse<List<AssignmentService.RosterEntry>> currentRoster(@PathVariable Long batchId) {
+        return ApiResponse.success("Current learner contacts",
+                assignmentService.currentTrainerRoster(batchId));
+    }
+
     @GetMapping("/batches/{batchId}/learners")
     @PreAuthorize("hasAnyRole('ADMIN','TRAINER')")
     public ApiResponse<List<LearnerAssignmentResponse>> getRoster(

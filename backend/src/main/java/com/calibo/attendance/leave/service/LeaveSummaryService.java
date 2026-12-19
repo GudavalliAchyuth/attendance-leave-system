@@ -9,6 +9,7 @@ import com.calibo.attendance.common.enums.LeaveStatus;
 import com.calibo.attendance.common.exception.BadRequestException;
 
 import com.calibo.attendance.leave.dto.LeaveSummaryResponse;
+import com.calibo.attendance.leave.dto.LeaveHistoryRow;
 import com.calibo.attendance.leave.entity.LeaveApplication;
 import com.calibo.attendance.leave.repository.LeaveApplicationRepository;
 
@@ -61,6 +62,11 @@ public class LeaveSummaryService {
             LocalDate fromDate,
             LocalDate toDate) {
 
+        requireLearnerSummaryAccess(learnerId);
+        return calculateSummary(learnerId, fromDate, toDate);
+    }
+
+    private void requireLearnerSummaryAccess(Long learnerId) {
         if (learnerId == null || learnerId <= 0) {
 
             throw new BadRequestException(
@@ -83,8 +89,20 @@ public class LeaveSummaryService {
                     .requireLearnerOwnership(learnerId);
         }
 
-        return calculateSummary(
-                learnerId, fromDate, toDate);
+    }
+
+    public record ReportLeaves(LeaveSummaryResponse summary, List<LeaveHistoryRow> history) {}
+
+    public ReportLeaves getReportLeaves(Long learnerId, LocalDate fromDate, LocalDate toDate) {
+        requireLearnerSummaryAccess(learnerId);
+        var applications = applicationsFor(learnerId, fromDate, toDate);
+        var history = applications.stream()
+                .sorted(java.util.Comparator.comparing(LeaveApplication::getSubmittedAt)
+                        .thenComparing(LeaveApplication::getId).reversed())
+                .map(a -> new LeaveHistoryRow(a.getId(), a.getLeaveType(), a.getFromDate(),
+                        a.getToDate(), a.getStatus(), a.getSubmittedAt()))
+                .toList();
+        return new ReportLeaves(summarize(applications, fromDate, toDate), history);
     }
 
     private LeaveSummaryResponse calculateSummary(
@@ -92,10 +110,12 @@ public class LeaveSummaryService {
             LocalDate fromDate,
             LocalDate toDate) {
 
-        validatePeriod(fromDate, toDate);
+        return summarize(applicationsFor(learnerId, fromDate, toDate), fromDate, toDate);
+    }
 
-        List<LeaveApplication> applications =
-                leaveRepository.searchLeaveApplications(
+    private List<LeaveApplication> applicationsFor(Long learnerId, LocalDate fromDate, LocalDate toDate) {
+        validatePeriod(fromDate, toDate);
+        return leaveRepository.searchLeaveApplications(
                         fromDate,
                         toDate,
                         null,
@@ -103,6 +123,10 @@ public class LeaveSummaryService {
                         Pageable.unpaged())
                         .getContent();
 
+    }
+
+    private LeaveSummaryResponse summarize(List<LeaveApplication> applications,
+            LocalDate fromDate, LocalDate toDate) {
         long pending = 0;
         long approved = 0;
         long rejected = 0;
