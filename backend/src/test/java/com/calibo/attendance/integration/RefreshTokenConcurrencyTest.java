@@ -1,6 +1,8 @@
 package com.calibo.attendance.integration;
 
+import com.calibo.attendance.auth.entity.RefreshToken;
 import com.calibo.attendance.auth.model.IssuedRefreshToken;
+import com.calibo.attendance.auth.service.SecureTokenService;
 import com.calibo.attendance.auth.repository.RefreshTokenRepository;
 
 import com.calibo.attendance.auth.service.PasswordService;
@@ -30,6 +32,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -278,6 +281,36 @@ class RefreshTokenConcurrencyTest {
                     "Concurrent workers did not terminate"
             );
         }
+    }
+
+    @Autowired
+    private SecureTokenService secureTokenService;
+
+    @Test
+    void shouldPersistIssueTimeAndAllowImmediateUpdates() {
+        var user = userRepository.findById(userId).orElseThrow();
+        // Deliberately separate issuance from insertion without sleeping.
+        var issued = clock.instant().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS)
+                .plusNanos(123456999);
+        var storedTime = issued.truncatedTo(ChronoUnit.MICROS);
+        String first = tokenHashService.hashToken(secureTokenService.generateToken());
+        String second = tokenHashService.hashToken(secureTokenService.generateToken());
+        refreshTokenRepository.saveAndFlush(new RefreshToken(
+                user, first, issued.plusSeconds(3600), issued));
+        refreshTokenRepository.saveAndFlush(new RefreshToken(
+                user, second, issued.plusSeconds(3600), issued));
+        assertEquals(storedTime, refreshTokenRepository.findByTokenHash(first)
+                .orElseThrow().getCreatedAt());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            var before = storedTime.minus(1, ChronoUnit.MICROS);
+            assertEquals(0, refreshTokenRepository.consumeForRotation(first, before));
+            assertEquals(0, refreshTokenRepository.revokeToken(second, before));
+            assertEquals(1, refreshTokenRepository.consumeForRotation(first, storedTime));
+            assertEquals(1, refreshTokenRepository.revokeToken(second, storedTime));
+            assertEquals(0, refreshTokenRepository.consumeForRotation(first, storedTime));
+            assertEquals(0, refreshTokenRepository.revokeToken(second, storedTime));
+        });
+        assertEquals(0L, activeTokenCount());
     }
 
     @Test

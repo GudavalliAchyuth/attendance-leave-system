@@ -1,0 +1,534 @@
+package com.calibo.attendance.leave.service;
+
+import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.auth.authorization.service.AuthorizationService;
+import com.calibo.attendance.auth.authorization.service.ResourceAuthorizationService;
+import com.calibo.attendance.common.enums.*;
+import com.calibo.attendance.common.exception.*;
+import com.calibo.attendance.learner.entity.Learner;
+import com.calibo.attendance.learner.repository.LearnerRepository;
+import com.calibo.attendance.leave.dto.*;
+import com.calibo.attendance.leave.entity.*;
+import com.calibo.attendance.leave.mapper.LeaveMapper;
+import com.calibo.attendance.leave.repository.*;
+import com.calibo.attendance.settings.service.SystemSettingsReader;
+import com.calibo.attendance.user.entity.User;
+import com.calibo.attendance.user.repository.UserRepository;
+import com.calibo.attendance.notification.service.NotificationEventService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.*;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.*;
+
+@Service
+@Transactional(readOnly = true)
+public class LeaveService {
+
+    private final LeaveApplicationRepository leaveRepository;
+    private final LeaveApprovalRepository approvalRepository;
+    private final LearnerRepository learnerRepository;
+    private final UserRepository userRepository;
+    private final LeaveMapper mapper;
+    private final LeaveAttendanceService leaveAttendanceService;
+    private final AuthorizationService authorizationService;
+    private final ResourceAuthorizationService resourceAuthorizationService;
+    private final SystemSettingsReader settingsReader;
+    private final EntityManager entityManager;
+    private final NotificationEventService notificationEventService;
+
+    public LeaveService(
+            LeaveApplicationRepository leaveRepository,
+            LeaveApprovalRepository approvalRepository,
+            LearnerRepository learnerRepository,
+            UserRepository userRepository,
+            LeaveMapper mapper,
+            LeaveAttendanceService leaveAttendanceService,
+            AuthorizationService authorizationService,
+            ResourceAuthorizationService resourceAuthorizationService,
+            SystemSettingsReader settingsReader,
+            EntityManager entityManager,
+            NotificationEventService notificationEventService) {
+
+        this.leaveRepository = leaveRepository;
+        this.approvalRepository = approvalRepository;
+        this.learnerRepository = learnerRepository;
+        this.userRepository = userRepository;
+        this.mapper = mapper;
+        this.leaveAttendanceService = leaveAttendanceService;
+        this.authorizationService = authorizationService;
+        this.resourceAuthorizationService = resourceAuthorizationService;
+        this.settingsReader = settingsReader;
+        this.entityManager = entityManager;
+        this.notificationEventService = notificationEventService;
+    }
+
+    @Transactional
+    public LeaveResponse applyLeave(CreateLeaveRequest request) {
+
+        authorizationService.requireLearner();
+
+        authorizationService.requirePermission(
+                Permission.LEAVE_APPLY);
+
+        Long learnerId =
+                resourceAuthorizationService.getCurrentLearnerId();
+
+        Learner learner = lockLearner(learnerId);
+
+        LocalDate from = request.fromDate();
+        LocalDate to = request.toDate();
+
+        if (from == null || to == null
+                || to.isBefore(from)
+                || to.isAfter(from.plusDays(365))) {
+
+            throw new BadRequestException(
+                    "Invalid leave date range");
+        }
+
+        if (!settingsReader.isPastDateLeaveAllowed()
+                && from.isBefore(settingsReader.today())) {
+
+            throw new BusinessRuleException(
+                    "Past-date leave applications are disabled");
+        }
+
+        if (from.isBefore(learner.getEnrollmentDate())) {
+
+            throw new BusinessRuleException(
+                    "Leave cannot precede enrollment");
+        }
+
+        if (request.leaveType() == LeaveType.HALF_DAY
+                && !from.equals(to)) {
+
+            throw new BusinessRuleException(
+                    "Half-day leave must cover one date");
+        }
+
+        if (leaveAttendanceService.getWorkingDates(
+                learnerId, from, to).isEmpty()) {
+
+            throw new BusinessRuleException(
+                    "Leave must include an eligible working day");
+        }
+
+        var overlaps = leaveRepository.findOverlappingLeave(
+                learnerId,
+                List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED),
+                from,
+                to);
+
+        if (!overlaps.isEmpty()) {
+
+            throw new ConflictException(
+                    "An overlapping leave application already exists");
+        }
+
+        LeaveApplication application = new LeaveApplication(
+                learner,
+                request.leaveType(),
+                from,
+                to,
+                request.reason().strip(),
+                normalize(request.documentKey()));
+
+        LeaveApplication saved =
+                leaveRepository.saveAndFlush(application);
+
+        notificationEventService.onLeaveSubmitted(saved);
+
+        return toResponse(saved);
+    }
+
+    public LeaveResponse getLeave(Long leaveId) {
+
+        LeaveApplication application = findLeave(leaveId);
+
+        requireReadAccess(application);
+
+        return toResponse(application);
+    }
+
+    public Page<LeaveResponse> getOwnApplications(
+            int page,
+            int size) {
+
+        authorizationService.requireLearner();
+
+        authorizationService.requirePermission(
+                Permission.LEAVE_READ_OWN);
+
+        Long learnerId =
+                resourceAuthorizationService.getCurrentLearnerId();
+
+        return leaveRepository
+                .findByLearner_IdOrderBySubmittedAtDescIdDesc(
+                        learnerId, pageable(page, size))
+                .map(this::toResponse);
+    }
+
+    // =========================================
+    // Search authenticated learner's applications
+    // =========================================
+
+public Page<LeaveResponse> searchOwnApplications(
+        LocalDate fromDate,
+        LocalDate toDate,
+        LeaveStatus status,
+        int page,
+        int size
+) {
+
+    authorizationService.requireLearner();
+
+    authorizationService.requirePermission(
+            Permission.LEAVE_READ_OWN
+    );
+
+    Long learnerId =
+            resourceAuthorizationService
+                    .getCurrentLearnerId();
+
+    if (learnerId == null) {
+
+        throw new BadRequestException(
+                "Learner account is unavailable."
+        );
+    }
+
+    if ((fromDate == null) != (toDate == null)) {
+
+        throw new BadRequestException(
+                "Both from date and to date are required."
+        );
+    }
+
+    if (fromDate != null
+            && toDate.isBefore(fromDate)) {
+
+        throw new BadRequestException(
+                "To date cannot be before from date."
+        );
+    }
+
+    Pageable validatedPageable =
+            pageable(page, size);
+
+    Pageable sortedPageable = PageRequest.of(
+            validatedPageable.getPageNumber(),
+            validatedPageable.getPageSize(),
+            Sort.by(
+                    Sort.Order.desc("submittedAt"),
+                    Sort.Order.desc("id")
+            )
+    );
+
+    // No date or status filter.
+
+    if (fromDate == null && status == null) {
+
+        return leaveRepository
+                .findByLearner_IdOrderBySubmittedAtDescIdDesc(
+                        learnerId,
+                        sortedPageable
+                )
+                .map(this::toResponse);
+    }
+
+    // Status-only search across complete history.
+
+    if (fromDate == null) {
+
+        return leaveRepository
+                .findByLearner_IdAndStatus(
+                        learnerId,
+                        status,
+                        sortedPageable
+                )
+                .map(this::toResponse);
+    }
+
+    // Date-range search with optional status.
+
+    return leaveRepository
+            .searchLeaveApplications(
+                    fromDate,
+                    toDate,
+                    status,
+                    learnerId,
+                    sortedPageable
+            )
+            .map(this::toResponse);
+}
+
+    public Page<LeaveResponse> getApplications(
+            LocalDate fromDate,
+            LocalDate toDate,
+            LeaveStatus status,
+            Long learnerId,
+            int page,
+            int size) {
+
+        authorizationService.requireAdminOrTrainer();
+
+        if (authorizationService.getCurrentUser().isAdmin()) {
+
+            authorizationService.requirePermission(
+                    Permission.LEAVE_READ_ALL);
+
+            if (fromDate != null && toDate != null
+                    && toDate.isBefore(fromDate)) {
+
+                throw new BadRequestException(
+                        "Invalid date range");
+            }
+
+            return leaveRepository.searchLeaveApplications(
+                    fromDate,
+                    toDate,
+                    status,
+                    learnerId,
+                    pageable(page, size))
+                    .map(this::toResponse);
+        }
+
+        authorizationService.requirePermission(
+                Permission.LEAVE_READ_ASSIGNED);
+
+        if (fromDate != null || toDate != null
+                || learnerId != null) {
+
+            throw new BadRequestException(
+                    "Trainer listing supports status filtering only");
+        }
+
+        return leaveRepository.findTrainerScopedApplications(
+                resourceAuthorizationService.getCurrentTrainerId(),
+                status,
+                settingsReader.today(),
+                pageable(page, size))
+                .map(this::toResponse);
+    }
+
+    @Transactional
+    public LeaveResponse decideLeave(
+            Long leaveId,
+            LeaveDecisionRequest request) {
+
+        authorizationService.requireAdminOrTrainer();
+
+        if (request.decision() == null) {
+
+            throw new BadRequestException(
+                    "Leave decision is required");
+        }
+
+        authorizationService.requirePermission(
+                request.decision() == LeaveDecision.APPROVED
+                        ? Permission.LEAVE_APPROVE
+                        : Permission.LEAVE_REJECT);
+
+        if (authorizationService.getCurrentUser().isTrainer()
+                && !settingsReader.isTrainerApprovalEnabled()) {
+
+            throw new ForbiddenException(
+                    "Trainer leave approval is disabled");
+        }
+
+        LeaveApplication application = lockLeave(leaveId);
+
+        requireReadAccess(application);
+
+        if (authorizationService.getCurrentUser().isTrainer()) {
+
+            var workingDates =
+                    leaveAttendanceService.getWorkingDates(
+                            application.getLearner().getId(),
+                            application.getFromDate(),
+                            application.getToDate());
+
+            for (var entry : workingDates.entrySet()) {
+
+                resourceAuthorizationService
+                        .requireTrainerBatchAccess(
+                                entry.getValue().getId(),
+                                entry.getKey());
+            }
+        }
+
+        if (!application.isPending()) {
+
+            throw new ConflictException(
+                    "Only pending leave can be reviewed");
+        }
+
+        if (!Objects.equals(
+                application.getVersion(),
+                request.version())) {
+
+            throw new ConflictException(
+                    "Leave application has changed. Refresh and retry");
+        }
+
+        User reviewer = currentUser();
+
+        application.applyDecision(request.decision());
+
+        leaveRepository.saveAndFlush(application);
+
+        LeaveApproval approval = new LeaveApproval(
+                application,
+                reviewer,
+                request.decision(),
+                normalize(request.remarks()));
+
+        approvalRepository.saveAndFlush(approval);
+
+        if (application.isApproved()) {
+
+            leaveAttendanceService.synchronizeApprovedLeave(
+                    application, reviewer);
+        }
+
+        notificationEventService.onLeaveDecision(application);
+
+        return toResponse(application);
+    }
+
+    @Transactional
+    public LeaveResponse cancelLeave(Long leaveId) {
+
+        authorizationService.requireLearner();
+
+        authorizationService.requirePermission(
+                Permission.LEAVE_CANCEL_OWN);
+
+        LeaveApplication application = lockLeave(leaveId);
+
+        resourceAuthorizationService.requireLearnerOwnership(
+                application.getLearner().getId());
+
+        if (!application.isPending()) {
+
+            throw new ConflictException(
+                    "Only pending leave can be cancelled");
+        }
+
+        application.cancel();
+
+        LeaveApplication saved =
+                leaveRepository.saveAndFlush(application);
+
+        notificationEventService.onLeaveCancelled(saved);
+
+        return toResponse(saved);
+    }
+
+    private void requireReadAccess(
+            LeaveApplication application) {
+
+        authorizationService.requireAnyPermission(
+                Permission.LEAVE_READ_ALL,
+                Permission.LEAVE_READ_ASSIGNED,
+                Permission.LEAVE_READ_OWN);
+
+        resourceAuthorizationService.requireLeaveReadAccess(
+                application.getLearner().getId(),
+                settingsReader.today());
+    }
+
+    private LeaveApplication findLeave(Long leaveId) {
+
+        return leaveRepository.findById(leaveId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Leave application not found"));
+    }
+
+    private LeaveApplication lockLeave(Long leaveId) {
+
+        LeaveApplication application = findLeave(leaveId);
+
+        requireReadAccess(application);
+
+        lockLearner(application.getLearner().getId());
+
+        entityManager.refresh(
+                application,
+                LockModeType.PESSIMISTIC_WRITE);
+
+        return application;
+    }
+
+    private Learner lockLearner(Long learnerId) {
+
+        return learnerRepository.findByIdForUpdate(learnerId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Learner not found"));
+    }
+
+    private LeaveResponse toResponse(
+            LeaveApplication application) {
+
+        LeaveApproval approval = entityManager.createQuery("""
+                SELECT a
+                FROM LeaveApproval a
+                WHERE a.leaveApplication.id = :leaveId
+                """, LeaveApproval.class)
+                .setParameter("leaveId", application.getId())
+                .getResultList()
+                .stream()
+                .findFirst()
+                .orElse(null);
+
+        boolean cancellable =
+                authorizationService.getCurrentUser().isLearner()
+                && authorizationService.getCurrentUser().isOwner(
+                        application.getLearner().getUser().getId());
+
+        return mapper.toResponse(
+                application,
+                approval,
+                leaveAttendanceService.calculateLeaveDays(application),
+                cancellable);
+    }
+
+    private Pageable pageable(int page, int size) {
+
+        if (page < 0 || size < 1 || size > 100) {
+
+            throw new BadRequestException(
+                    "Invalid pagination parameters");
+        }
+
+        return PageRequest.of(
+                page,
+                size,
+                Sort.by("submittedAt", "id").descending());
+    }
+
+    private User currentUser() {
+
+        return userRepository.findById(
+                        authorizationService.getCurrentUser().userId())
+                .filter(User::isActive)
+                .orElseThrow(UnauthorizedException::new);
+    }
+
+    private String normalize(String value) {
+
+        return value == null || value.isBlank()
+                ? null
+                : value.strip();
+    }
+}

@@ -1,0 +1,43 @@
+package com.calibo.attendance.assignment.controller;
+
+import com.calibo.attendance.assignment.service.BulkAssignmentService;
+import com.calibo.attendance.assignment.service.BulkAssignmentService.Learners;
+import com.calibo.attendance.assignment.service.BulkAssignmentService.Trainers;
+import com.calibo.attendance.assignment.service.BulkAssignmentService.Result;
+import com.calibo.attendance.common.dto.ApiResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/assignments/bulk")
+@PreAuthorize("hasRole('ADMIN')")
+public class BulkAssignmentController {
+    private final BulkAssignmentService service;
+
+    public BulkAssignmentController(BulkAssignmentService service) {
+        this.service = service;
+    }
+
+    @PostMapping("/learners/preview")
+    public ApiResponse<Result> previewLearners(@RequestBody Learners request) {
+        return ApiResponse.success("Learner assignments checked", service.previewLearners(request));
+    }
+
+    @PostMapping("/learners/confirm")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<Result> assignLearners(@RequestBody Learners request) {
+        return ApiResponse.success("Learners assigned", service.assignLearners(request));
+    }
+
+    @PostMapping("/trainers/preview")
+    public ApiResponse<Result> previewTrainers(@RequestBody Trainers request) {
+        return ApiResponse.success("Trainer assignments checked", service.previewTrainers(request));
+    }
+
+    @PostMapping("/trainers/confirm")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<Result> assignTrainers(@RequestBody Trainers request) {
+        return ApiResponse.success("Trainer assigned", service.assignTrainers(request));
+    }
+}

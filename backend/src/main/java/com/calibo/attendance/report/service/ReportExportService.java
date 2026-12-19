@@ -1,0 +1,352 @@
+
+package com.calibo.attendance.report.service;
+
+import com.calibo.attendance.attendance.dto.AttendanceResponse;
+import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.auth.authorization.service.AuthorizationService;
+import com.calibo.attendance.common.dto.PageResponse;
+import com.calibo.attendance.common.exception.BadRequestException;
+import com.calibo.attendance.report.dto.*;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.IntFunction;
+
+@Service
+@Transactional(readOnly = true)
+public class ReportExportService {
+
+    private static final int PAGE_SIZE = 100;
+    private static final int MAX_EXPORT_ROWS = 20000;
+
+    private final DailyReportService dailyReportService;
+    private final MonthlyReportService monthlyReportService;
+    private final BatchReportService batchReportService;
+    private final IndividualReportService individualReportService;
+
+    private final ReportFileWriter fileWriter;
+    private final AuthorizationService authorizationService;
+
+    public ReportExportService(
+            DailyReportService dailyReportService,
+            MonthlyReportService monthlyReportService,
+            BatchReportService batchReportService,
+            IndividualReportService individualReportService,
+            ReportFileWriter fileWriter,
+            AuthorizationService authorizationService) {
+
+        this.dailyReportService = dailyReportService;
+        this.monthlyReportService = monthlyReportService;
+        this.batchReportService = batchReportService;
+        this.individualReportService = individualReportService;
+        this.fileWriter = fileWriter;
+        this.authorizationService = authorizationService;
+    }
+
+    public ExportedReport exportReport(
+            ReportExportRequest request) {
+
+        authorizationService.requirePermission(
+                Permission.REPORT_EXPORT);
+
+        if (request == null
+                || request.reportType() == null
+                || request.format() == null
+                || request.filters() == null
+                || !request.isReportSelectionValid()) {
+
+            throw new BadRequestException(
+                    "Invalid report export request");
+        }
+
+        ReportFilterRequest filters = request.filters();
+
+        validateFilters(request.reportType(), filters);
+
+        ReportTable table = switch (request.reportType()) {
+
+            case DAILY -> attendanceTable(
+                    collectPages(page ->
+                            dailyReportService.getDailyReport(
+                                    filters.fromDate(),
+                                    filters.batchId(),
+                                    page,
+                                    PAGE_SIZE)
+                                    .records()));
+
+            case MONTHLY -> learnerTable(
+                    collectPages(page ->
+                            monthlyReportService.getMonthlyReport(
+                                    YearMonth.from(
+                                            filters.fromDate()),
+                                    filters.batchId(),
+                                    page,
+                                    PAGE_SIZE)
+                                    .learners()));
+
+            case BATCH -> learnerTable(
+                    collectPages(page ->
+                            batchReportService.getBatchReport(
+                                    filters.batchId(),
+                                    filters.fromDate(),
+                                    filters.toDate(),
+                                    page,
+                                    PAGE_SIZE)
+                                    .learners()));
+
+            case INDIVIDUAL -> individualTable(
+                    individualReportService.getIndividualReport(
+                            filters.learnerId(),
+                            filters.fromDate(),
+                            filters.toDate(),
+                            0,
+                            PAGE_SIZE));
+        };
+
+        byte[] content = fileWriter.write(
+                request.format(),
+                table.headers(),
+                table.rows());
+
+        boolean excel =
+                request.format() == ReportExportFormat.EXCEL;
+
+        String filename =
+                request.reportType().name()
+                        .toLowerCase(Locale.ROOT)
+                        + "-report-"
+                        + filters.fromDate()
+                        + (excel ? ".xlsx" : ".csv");
+
+        String contentType = excel
+                ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                : "text/csv;charset=UTF-8";
+
+        return new ExportedReport(
+                filename,
+                contentType,
+                content);
+    }
+
+    private void validateFilters(
+            ReportType reportType,
+            ReportFilterRequest filters) {
+
+        if (filters.fromDate() == null
+                || filters.toDate() == null
+                || filters.fromDate()
+                        .isAfter(filters.toDate())) {
+
+            throw new BadRequestException(
+                    "Invalid export date range");
+        }
+
+        if (filters.trainerId() != null
+                || filters.status() != null) {
+
+            throw new BadRequestException(
+                    "Trainer and status export filters are not supported");
+        }
+
+        if (reportType != ReportType.INDIVIDUAL
+                && filters.learnerId() != null) {
+
+            throw new BadRequestException(
+                    "Learner filter requires an individual report");
+        }
+
+        if (reportType == ReportType.INDIVIDUAL
+                && filters.batchId() != null) {
+
+            throw new BadRequestException(
+                    "Batch filter is not supported for individual exports");
+        }
+    }
+
+    private <T> List<T> collectPages(
+            IntFunction<PageResponse<T>> pageLoader) {
+
+        List<T> records = new ArrayList<>();
+
+        int pageNumber = 0;
+
+        while (true) {
+
+            PageResponse<T> page =
+                    pageLoader.apply(pageNumber);
+
+            if (page.totalElements() > MAX_EXPORT_ROWS) {
+
+                throw new BadRequestException(
+                        "Export exceeds 20000 rows. "
+                        + "Please select a smaller reporting period");
+            }
+
+            records.addAll(page.content());
+
+            if (records.size() > MAX_EXPORT_ROWS) {
+
+                throw new BadRequestException(
+                        "Export row limit exceeded");
+            }
+
+            pageNumber++;
+
+            if (pageNumber >= page.totalPages()
+                    || page.content().isEmpty()) {
+
+                break;
+            }
+        }
+
+        return records;
+    }
+
+    private ReportTable attendanceTable(
+            List<AttendanceResponse> records) {
+
+        List<String> headers = List.of(
+                "Learner Code",
+                "Learner Name",
+                "Batch Code",
+                "Batch Name",
+                "Attendance Date",
+                "Status",
+                "Leave Fraction",
+                "Marked By",
+                "Remarks");
+
+        List<List<Object>> rows =
+                new ArrayList<>();
+
+        for (AttendanceResponse record : records) {
+
+            rows.add(Arrays.asList(
+                    record.learner().learnerCode(),
+                    record.learner().fullName(),
+                    record.batch().batchCode(),
+                    record.batch().batchName(),
+                    record.attendanceDate(),
+                    record.status(),
+                    record.leaveFraction(),
+                    record.markedByName(),
+                    record.remarks()));
+        }
+
+        return new ReportTable(headers, rows);
+    }
+
+    private ReportTable learnerTable(
+            List<LearnerReportRow> learners) {
+
+        List<String> headers = List.of(
+                "Learner Code",
+                "Learner Name",
+                "Batch Code",
+                "Batch Name",
+                "Working Days",
+                "Present Days",
+                "Absent Days",
+                "Late Days",
+                "Pending Days",
+                "Full Day Leave",
+                "Half Day Leave",
+                "Approved Leave Days",
+                "Eligible Attendance Days",
+                "Attended Days",
+                "Attendance Percentage",
+                "Calculation Complete");
+
+        List<List<Object>> rows =
+                new ArrayList<>();
+
+        for (LearnerReportRow learner : learners) {
+
+            rows.add(Arrays.asList(
+                    learner.learner().learnerCode(),
+                    learner.learner().fullName(),
+
+                    learner.batch() == null
+                            ? null
+                            : learner.batch().batchCode(),
+
+                    learner.batch() == null
+                            ? null
+                            : learner.batch().batchName(),
+
+                    learner.workingDays(),
+                    learner.presentDays(),
+                    learner.absentDays(),
+                    learner.lateDays(),
+                    learner.pendingDays(),
+                    learner.fullDayLeaveDays(),
+                    learner.halfDayLeaveDays(),
+                    learner.approvedLeaveDays(),
+                    learner.eligibleAttendanceDays(),
+                    learner.attendedDays(),
+                    learner.attendancePercentage(),
+                    learner.calculationComplete()));
+        }
+
+        return new ReportTable(headers, rows);
+    }
+
+    private ReportTable individualTable(
+            IndividualReportResponse report) {
+
+        List<String> headers = List.of(
+                "Learner Code",
+                "Learner Name",
+                "From Date",
+                "To Date",
+                "Working Days",
+                "Present Days",
+                "Absent Days",
+                "Late Days",
+                "Pending Days",
+                "Approved Leave Days",
+                "Eligible Attendance Days",
+                "Attended Days",
+                "Attendance Percentage",
+                "Calculation Complete");
+
+        var summary = report.attendanceSummary();
+
+        List<Object> row = Arrays.asList(
+                report.learner().learnerCode(),
+                report.learner().fullName(),
+                report.fromDate(),
+                report.toDate(),
+                summary.workingDays(),
+                summary.presentDays(),
+                summary.absentDays(),
+                summary.lateDays(),
+                summary.pendingDays(),
+                summary.approvedLeaveDays(),
+                summary.eligibleAttendanceDays(),
+                summary.attendedDays(),
+                summary.attendancePercentage(),
+                summary.calculationComplete());
+
+        return new ReportTable(
+                headers,
+                List.of(row));
+    }
+
+    private record ReportTable(
+            List<String> headers,
+            List<List<Object>> rows) {
+    }
+
+    public record ExportedReport(
+            String filename,
+            String contentType,
+            byte[] content) {
+    }
+}

@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.*
+!tsconfig*.json
+!jsconfig*.json
+!postcss.config.*
+!tailwind.config.*
+!src/
+!src/**
+!public/
+!public/**
+**/*.bak
+**/.env*
+**/*.pem
+**/*.key

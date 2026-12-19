@@ -2,12 +2,19 @@ package com.calibo.attendance.integration;
 
 import jakarta.persistence.EntityManager;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,6 +27,9 @@ class DatabaseConnectionTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private Flyway flyway;
 
     @Test
     void shouldConnectToTestDatabase() {
@@ -57,18 +67,65 @@ class DatabaseConnectionTest {
     }
 
     @Test
-    void shouldHaveAllSevenSuccessfulMigrations() {
+    void shouldHaveAllVersionedMigrationsSuccessfullyApplied() {
 
-        Number migrationCount = (Number) entityManager
+        assertTrue(
+                flyway.validateWithResult().validationSuccessful,
+                "All Flyway migrations must pass validation"
+        );
+
+        assertEquals(
+                0,
+                flyway.info().pending().length,
+                "No migrations should remain pending"
+        );
+
+        Set<String> expectedVersions = Arrays.stream(
+                        flyway.info().all()
+                )
+                .filter(migration -> migration.getVersion() != null)
+                .map(migration -> migration.getVersion().getVersion())
+                .collect(Collectors.toSet());
+
+        List<?> migrationRows = entityManager
                 .createNativeQuery("""
-                        SELECT COUNT(*)
+                        SELECT version
                         FROM public.flyway_schema_history
                         WHERE success = true
                           AND version IS NOT NULL
                         """)
+                .getResultList();
+
+        Set<String> appliedVersions = new HashSet<>();
+
+        for (Object version : migrationRows) {
+            appliedVersions.add(version.toString());
+        }
+
+        assertFalse(
+                expectedVersions.isEmpty(),
+                "Versioned migrations must exist"
+        );
+
+        assertEquals(
+                expectedVersions,
+                appliedVersions,
+                "All versioned migrations must be successfully applied"
+        );
+
+        Number failedMigrations = (Number) entityManager
+                .createNativeQuery("""
+                        SELECT COUNT(*)
+                        FROM public.flyway_schema_history
+                        WHERE success = false
+                        """)
                 .getSingleResult();
 
-        assertEquals(7L, migrationCount.longValue());
+        assertEquals(
+                0L,
+                failedMigrations.longValue(),
+                "No failed migrations should exist"
+        );
     }
 
     @Test

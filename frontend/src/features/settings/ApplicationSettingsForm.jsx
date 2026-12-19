@@ -1,0 +1,713 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Checkbox,
+  CircularProgress,
+  Divider,
+  FormControlLabel,
+  FormGroup,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
+
+import {
+  LanguageOutlined,
+  FactCheckOutlined,
+  GroupsOutlined,
+  EventAvailableOutlined,
+  NotificationsOutlined,
+  SaveOutlined,
+  RestartAltOutlined,
+} from '@mui/icons-material';
+
+import ConfirmDialog
+  from '@/components/common/ConfirmDialog';
+
+import settingsService
+  from '@/services/settingsService';
+
+import { getErrorMessage } from '@/api/apiClient';
+
+const WEEKDAYS = [
+  { value: 1, label: 'Monday' },
+  { value: 2, label: 'Tuesday' },
+  { value: 3, label: 'Wednesday' },
+  { value: 4, label: 'Thursday' },
+  { value: 5, label: 'Friday' },
+  { value: 6, label: 'Saturday' },
+  { value: 7, label: 'Sunday' },
+];
+
+function normalizeSettings(settings) {
+  return {
+    timezone: settings.timezone,
+
+    attendanceCorrectionWindowDays:
+      settings.attendanceCorrectionWindowDays,
+
+    allowMultipleTrainers:
+      settings.allowMultipleTrainers,
+
+    defaultWorkingDays: [
+      ...(settings.defaultWorkingDays ?? []),
+    ].sort((a, b) => a - b),
+
+    allowPastDateLeaveApplication:
+      settings.allowPastDateLeaveApplication,
+
+    trainerApprovalEnabled:
+      settings.trainerApprovalEnabled,
+
+    notificationsEnabled:
+      settings.notificationsEnabled,
+  };
+}
+
+function isValidTimezone(timezone) {
+  try {
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function SettingsSection({
+  title,
+  description,
+  icon: Icon,
+  children,
+}) {
+  return (
+    <Card>
+      <CardContent>
+        <Stack spacing={3}>
+          <Stack
+            direction="row"
+            spacing={2}
+            alignItems="flex-start"
+          >
+            <Box
+              sx={{
+                p: 1.25,
+                borderRadius: 2,
+                bgcolor: 'action.hover',
+                color: 'primary.main',
+                display: 'flex',
+              }}
+            >
+              <Icon />
+            </Box>
+
+            <Box>
+              <Typography
+                variant="h6"
+                fontWeight={700}
+              >
+                {title}
+              </Typography>
+
+              <Typography
+                variant="body2"
+                color="text.secondary"
+              >
+                {description}
+              </Typography>
+            </Box>
+          </Stack>
+
+          <Divider />
+
+          {children}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PolicySwitch({
+  label,
+  description,
+  checked,
+  disabled,
+  onChange,
+}) {
+  return (
+    <Stack
+      direction="row"
+      alignItems="center"
+      justifyContent="space-between"
+      spacing={2}
+    >
+      <Box sx={{ flex: 1 }}>
+        <Typography
+          variant="subtitle2"
+          fontWeight={600}
+        >
+          {label}
+        </Typography>
+
+        <Typography
+          variant="body2"
+          color="text.secondary"
+        >
+          {description}
+        </Typography>
+      </Box>
+
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange(event.target.checked)
+        }
+        slotProps={{
+          input: {
+            'aria-label': label,
+          },
+        }}
+      />
+    </Stack>
+  );
+}
+
+export default function ApplicationSettingsForm({
+  settings,
+  onSaved,
+  onDirtyChange,
+}) {
+  const [original, setOriginal] = useState(
+    () => normalizeSettings(settings)
+  );
+
+  const [form, setForm] = useState(
+    () => normalizeSettings(settings)
+  );
+
+  const [errors, setErrors] =
+    useState({});
+
+  const [serverError, setServerError] =
+    useState('');
+
+  const [saving, setSaving] =
+    useState(false);
+
+  const [confirmOpen, setConfirmOpen] =
+    useState(false);
+
+  const submitLock = useRef(false);
+
+  const dirty =
+    JSON.stringify(form) !==
+    JSON.stringify(original);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+
+    function handleBeforeUnload(event) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+
+    window.addEventListener(
+      'beforeunload',
+      handleBeforeUnload
+    );
+
+    return () => {
+      window.removeEventListener(
+        'beforeunload',
+        handleBeforeUnload
+      );
+    };
+  }, [dirty]);
+
+  function updateField(key, value) {
+    setForm((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+
+    setErrors((previous) => ({
+      ...previous,
+      [key]: undefined,
+    }));
+
+    setServerError('');
+  }
+
+  function toggleWorkingDay(day) {
+    const selected =
+      form.defaultWorkingDays.includes(day);
+
+    const nextDays = selected
+      ? form.defaultWorkingDays.filter(
+          (value) => value !== day
+        )
+      : [...form.defaultWorkingDays, day];
+
+    updateField(
+      'defaultWorkingDays',
+      nextDays.sort((a, b) => a - b)
+    );
+  }
+
+  function validate() {
+    const nextErrors = {};
+
+    const timezone = form.timezone.trim();
+
+    if (!timezone) {
+      nextErrors.timezone =
+        'Application timezone is required.';
+    } else if (
+      timezone.length > 100 ||
+      !isValidTimezone(timezone)
+    ) {
+      nextErrors.timezone =
+        'Enter a valid timezone, such as Asia/Kolkata.';
+    }
+
+    const rawDays =
+      form.attendanceCorrectionWindowDays;
+
+    const correctionDays = Number(rawDays);
+
+    if (
+      String(rawDays).trim() === '' ||
+      !Number.isInteger(correctionDays) ||
+      correctionDays < 0 ||
+      correctionDays > 365
+    ) {
+      nextErrors.attendanceCorrectionWindowDays =
+        'Enter a whole number between 0 and 365.';
+    }
+
+    const workingDays =
+      form.defaultWorkingDays;
+
+    if (
+      workingDays.length === 0 ||
+      workingDays.some(
+        (day) =>
+          !Number.isInteger(day) ||
+          day < 1 ||
+          day > 7
+      ) ||
+      new Set(workingDays).size !==
+        workingDays.length
+    ) {
+      nextErrors.defaultWorkingDays =
+        'Select at least one valid working day.';
+    }
+
+    setErrors(nextErrors);
+
+    return Object.keys(nextErrors).length === 0;
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+
+    if (
+      saving ||
+      !dirty ||
+      !validate()
+    ) {
+      return;
+    }
+
+    setServerError('');
+    setConfirmOpen(true);
+  }
+
+  async function handleSave() {
+    if (submitLock.current) return;
+
+    if (!validate()) {
+      setConfirmOpen(false);
+      return;
+    }
+
+    submitLock.current = true;
+    setSaving(true);
+    setServerError('');
+
+    const payload = {
+      ...form,
+
+      timezone: form.timezone.trim(),
+
+      attendanceCorrectionWindowDays:
+        Number(
+          form.attendanceCorrectionWindowDays
+        ),
+
+      defaultWorkingDays: [
+        ...form.defaultWorkingDays,
+      ].sort((a, b) => a - b),
+    };
+
+    try {
+      const result =
+        await settingsService
+          .updateApplicationSettings(payload);
+
+      const updated =
+        normalizeSettings(result);
+
+      setOriginal(updated);
+      setForm(updated);
+      setConfirmOpen(false);
+
+      onSaved?.(
+        'Application settings updated successfully.'
+      );
+    } catch (requestError) {
+      setServerError(
+        getErrorMessage(requestError)
+      );
+    } finally {
+      submitLock.current = false;
+      setSaving(false);
+    }
+  }
+
+  function resetChanges() {
+    setForm(normalizeSettings(original));
+    setErrors({});
+    setServerError('');
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate>
+      <Stack spacing={3}>
+        {dirty && (
+          <Alert severity="warning">
+            You have unsaved configuration changes.
+          </Alert>
+        )}
+
+        {serverError && !confirmOpen && (
+          <Alert severity="error">
+            {serverError}
+          </Alert>
+        )}
+
+        <SettingsSection
+          title="General Settings"
+          description="Configure the application's timezone."
+          icon={LanguageOutlined}
+        >
+          <TextField
+            label="Application Timezone"
+            value={form.timezone}
+            fullWidth
+            required
+            disabled={saving}
+            error={Boolean(errors.timezone)}
+            helperText={
+              errors.timezone ||
+              'Use an IANA timezone, for example Asia/Kolkata.'
+            }
+            onChange={(event) =>
+              updateField(
+                'timezone',
+                event.target.value
+              )
+            }
+            slotProps={{
+              htmlInput: {
+                maxLength: 100,
+              },
+            }}
+            sx={{ maxWidth: 450 }}
+          />
+
+          <Alert severity="info">
+            Changing the timezone affects how the
+            backend determines the current business
+            date. Review this setting carefully.
+          </Alert>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Attendance Settings"
+          description="Control attendance correction permissions."
+          icon={FactCheckOutlined}
+        >
+          <TextField
+            type="number"
+            label="Attendance Correction Window"
+            value={
+              form.attendanceCorrectionWindowDays
+            }
+            required
+            disabled={saving}
+            error={Boolean(
+              errors.attendanceCorrectionWindowDays
+            )}
+            helperText={
+              errors.attendanceCorrectionWindowDays ||
+              'Number of days allowed for trainer corrections. 0 means same-day corrections only.'
+            }
+            onChange={(event) =>
+              updateField(
+                'attendanceCorrectionWindowDays',
+                event.target.value
+              )
+            }
+            slotProps={{
+              htmlInput: {
+                min: 0,
+                max: 365,
+                step: 1,
+              },
+            }}
+            sx={{ maxWidth: 450 }}
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Batch Settings"
+          description="Configure trainer assignments and default working days."
+          icon={GroupsOutlined}
+        >
+          <PolicySwitch
+            label="Allow Multiple Trainers"
+            description="Allow more than one trainer to be assigned to a batch during overlapping periods."
+            checked={form.allowMultipleTrainers}
+            disabled={saving}
+            onChange={(value) =>
+              updateField(
+                'allowMultipleTrainers',
+                value
+              )
+            }
+          />
+
+          {!form.allowMultipleTrainers && (
+            <Alert severity="warning">
+              Existing overlapping trainer assignments
+              may prevent this policy from being saved.
+            </Alert>
+          )}
+
+          <Divider />
+
+          <Box>
+            <Typography
+              variant="subtitle2"
+              fontWeight={600}
+              sx={{ mb: 1 }}
+            >
+              Default Working Days
+            </Typography>
+
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ mb: 2 }}
+            >
+              Used when creating new batches with
+              default working-day settings.
+            </Typography>
+
+            <FormGroup
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: 'repeat(2, minmax(0, 1fr))',
+                  md: 'repeat(4, minmax(0, 1fr))',
+                },
+              }}
+            >
+              {WEEKDAYS.map((day) => (
+                <FormControlLabel
+                  key={day.value}
+                  label={day.label}
+                  control={
+                    <Checkbox
+                      checked={
+                        form.defaultWorkingDays
+                          .includes(day.value)
+                      }
+                      disabled={saving}
+                      onChange={() =>
+                        toggleWorkingDay(day.value)
+                      }
+                    />
+                  }
+                />
+              ))}
+            </FormGroup>
+
+            {errors.defaultWorkingDays && (
+              <Typography
+                variant="caption"
+                color="error"
+              >
+                {errors.defaultWorkingDays}
+              </Typography>
+            )}
+          </Box>
+        </SettingsSection>
+
+        <SettingsSection
+          title="Leave Settings"
+          description="Manage leave application and approval policies."
+          icon={EventAvailableOutlined}
+        >
+          <PolicySwitch
+            label="Allow Past-date Leave Applications"
+            description="Permit learners to submit leave applications for previous dates, subject to other business rules."
+            checked={
+              form.allowPastDateLeaveApplication
+            }
+            disabled={saving}
+            onChange={(value) =>
+              updateField(
+                'allowPastDateLeaveApplication',
+                value
+              )
+            }
+          />
+
+          <Divider />
+
+          <PolicySwitch
+            label="Enable Trainer Leave Approval"
+            description="Allow authorized trainers to review leave applications for learners within their assigned scope."
+            checked={form.trainerApprovalEnabled}
+            disabled={saving}
+            onChange={(value) =>
+              updateField(
+                'trainerApprovalEnabled',
+                value
+              )
+            }
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Notification Settings"
+          description="Manage application-generated notifications."
+          icon={NotificationsOutlined}
+        >
+          <PolicySwitch
+            label="Enable Notifications"
+            description="Generate notifications for supported attendance, leave, batch and account events."
+            checked={form.notificationsEnabled}
+            disabled={saving}
+            onChange={(value) =>
+              updateField(
+                'notificationsEnabled',
+                value
+              )
+            }
+          />
+
+          {!form.notificationsEnabled && (
+            <Alert severity="warning">
+              New application notifications will not
+              be generated while this setting is disabled.
+            </Alert>
+          )}
+        </SettingsSection>
+
+        <Card>
+          <CardContent>
+            <Stack
+              direction={{
+                xs: 'column',
+                sm: 'row',
+              }}
+              spacing={2}
+              alignItems={{
+                xs: 'stretch',
+                sm: 'center',
+              }}
+              justifyContent="space-between"
+            >
+              <Typography
+                variant="body2"
+                color="text.secondary"
+              >
+                {dirty
+                  ? 'Save to apply your configuration changes.'
+                  : 'All settings are up to date.'}
+              </Typography>
+
+              <Stack
+                direction={{
+                  xs: 'column',
+                  sm: 'row',
+                }}
+                spacing={1}
+              >
+                <Button
+                  variant="outlined"
+                  startIcon={<RestartAltOutlined />}
+                  disabled={!dirty || saving}
+                  onClick={resetChanges}
+                >
+                  Reset Changes
+                </Button>
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  disabled={!dirty || saving}
+                  startIcon={
+                    saving
+                      ? <CircularProgress size={18} />
+                      : <SaveOutlined />
+                  }
+                >
+                  {saving
+                    ? 'Saving...'
+                    : 'Save Settings'}
+                </Button>
+              </Stack>
+            </Stack>
+          </CardContent>
+        </Card>
+
+        <ConfirmDialog
+          open={confirmOpen}
+          title="Apply System Settings"
+          message="These changes affect academy-wide business rules and user permissions. Are you sure you want to apply the updated settings?"
+          confirmLabel="Apply Settings"
+          confirmColor="primary"
+          loading={saving}
+          error={serverError}
+          onConfirm={handleSave}
+          onClose={() => {
+            if (!saving) {
+              setConfirmOpen(false);
+            }
+          }}
+        />
+      </Stack>
+    </form>
+  );
+}

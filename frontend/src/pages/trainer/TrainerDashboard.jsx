@@ -1,0 +1,560 @@
+import { useEffect, useState } from 'react';
+
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  LinearProgress,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
+
+import {
+  GroupsOutlined,
+  SchoolOutlined,
+  CheckCircleOutlined,
+  PendingActionsOutlined,
+  EventAvailableOutlined,
+  RefreshOutlined,
+  NotificationsOutlined,
+} from '@mui/icons-material';
+
+import {
+  BarChart,
+  Bar,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+} from 'recharts';
+
+import { useNavigate } from 'react-router-dom';
+
+import dayjs from 'dayjs';
+
+import { useAuth } from '@/context/AuthContext';
+
+import PageHeader from '@/components/common/PageHeader';
+import KpiCard from '@/components/common/KpiCard';
+
+import AttendanceSummary
+  from '@/features/attendance/AttendanceSummary';
+
+import dashboardService
+  from '@/services/dashboardService';
+
+import { getErrorMessage } from '@/api/apiClient';
+
+export default function TrainerDashboard() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDashboard() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const result =
+          await dashboardService.getTrainerDashboard({
+            signal: controller.signal,
+          });
+
+        if (!controller.signal.aborted) {
+          setData(result);
+        }
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(
+            getErrorMessage(requestError)
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  function refresh() {
+    setReloadKey((previous) => previous + 1);
+  }
+
+  const batches = data?.batches ?? [];
+
+  const metrics = [
+    {
+      title: 'Assigned Batches',
+      value: data?.assignedBatchCount,
+      icon: SchoolOutlined,
+      color: '#2563eb',
+    },
+    {
+      title: 'Assigned Learners',
+      value: data?.assignedLearnerCount,
+      icon: GroupsOutlined,
+      color: '#0284c7',
+    },
+    {
+      title: 'Attendance Completed',
+      value: data?.completedAttendanceBatches,
+      icon: CheckCircleOutlined,
+      color: '#16a34a',
+    },
+    {
+      title: 'Attendance Pending',
+      value: data?.pendingAttendanceBatches,
+      icon: PendingActionsOutlined,
+      color: '#d97706',
+    },
+    {
+      title: 'Pending Leave Requests',
+      value: data?.leaveApprovalEnabled
+        ? data?.pendingLeaveApplications
+        : 'N/A',
+      icon: EventAvailableOutlined,
+      color: '#d97706',
+    },
+    {
+      title: 'Unread Notifications',
+      value: data?.notificationSummary?.unreadNotifications,
+      icon: NotificationsOutlined,
+      color: '#7c3aed',
+    },
+  ];
+
+  const chartData = batches.map((item) => ({
+    name: item.batch?.batchCode ?? 'Batch',
+    Present: item.presentCount ?? 0,
+    Absent: item.absentCount ?? 0,
+    Late: item.lateCount ?? 0,
+    'On Leave': item.onLeaveCount ?? 0,
+    Pending: item.pendingCount ?? 0,
+  }));
+
+  function attendanceState(item) {
+    if (item.holiday) {
+      return {
+        label: 'Holiday',
+        color: 'info',
+      };
+    }
+
+    if (!item.workingDay) {
+      return {
+        label: 'Non-working Day',
+        color: 'default',
+      };
+    }
+
+    if (item.attendanceCompleted) {
+      return {
+        label: 'Completed',
+        color: 'success',
+      };
+    }
+
+    return {
+      label: 'Pending',
+      color: 'warning',
+    };
+  }
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader
+        title={`Welcome, ${data?.trainer?.fullName || user?.fullName || 'Trainer'}`}
+        description="Manage your assigned batches, attendance and learner activities."
+        actions={
+          <Button
+            variant="outlined"
+            sx={{ alignSelf: 'center', flexShrink: 0, minHeight: 40 }}
+            startIcon={<RefreshOutlined />}
+            disabled={loading}
+            onClick={refresh}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      {loading && <LinearProgress />}
+
+      {error && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={refresh}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
+      {data?.dashboardDate && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+        >
+          Dashboard Date:
+          {' '}
+          {dayjs(data.dashboardDate).format(
+            'DD MMMM YYYY'
+          )}
+        </Typography>
+      )}
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            md: 'repeat(3, minmax(0, 1fr))',
+            xl: 'repeat(6, minmax(0, 1fr))',
+          },
+          gap: 2,
+        }}
+      >
+        {metrics.map((metric) => (
+          <KpiCard
+            key={metric.title}
+            {...metric}
+            loading={loading && !data}
+          />
+        ))}
+      </Box>
+
+      {data && (
+        <Alert
+          severity={
+            data.leaveApprovalEnabled
+              ? 'success'
+              : 'info'
+          }
+        >
+          {data.leaveApprovalEnabled
+            ? 'Trainer leave approval is enabled.'
+            : 'Leave approval is currently managed by administrators.'}
+        </Alert>
+      )}
+
+      <Card>
+        <CardContent>
+          <Stack spacing={2}>
+            <Typography variant="h6">
+              Quick Actions
+            </Typography>
+
+            <Stack
+              direction="row"
+              spacing={2}
+              useFlexGap
+              sx={{
+                flexWrap: 'wrap',
+                '& > button': { width: { xs: '100%', sm: 'auto' } },
+              }}
+            >
+              <Button
+                variant="contained"
+                startIcon={<CheckCircleOutlined />}
+                onClick={() =>
+                  navigate('/trainer/attendance')
+                }
+              >
+                Mark Attendance
+              </Button>
+
+              <Button
+                variant="outlined"
+                startIcon={<GroupsOutlined />}
+                onClick={() =>
+                  navigate('/trainer/batches')
+                }
+              >
+                My Batches
+              </Button>
+
+              <Button
+                variant="outlined"
+                startIcon={<EventAvailableOutlined />}
+                onClick={() =>
+                  navigate('/trainer/leaves')
+                }
+              >
+                Leave Applications
+              </Button>
+
+              <Button
+                variant="outlined"
+                startIcon={<NotificationsOutlined />}
+                onClick={() =>
+                  navigate('/notifications')
+                }
+              >
+                Notifications
+              </Button>
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography
+            variant="h6"
+            sx={{ mb: 2 }}
+          >
+            Today's Batch Attendance
+          </Typography>
+
+          {chartData.length > 0 ? (
+            <Box
+              sx={{
+                overflowX: 'auto',
+                width: '100%',
+              }}
+            >
+              <Box
+                sx={{
+                  height: { xs: 280, sm: 320 },
+                  minWidth: Math.max(
+                    320,
+                    chartData.length * 116
+                  ),
+                }}
+              >
+                <ResponsiveContainer
+                  width="100%"
+                  height="100%"
+                >
+                  <BarChart data={chartData} maxBarSize={64}>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                    />
+
+                    <XAxis dataKey="name" minTickGap={12} tick={{ fontSize: 12 }} />
+
+                    <YAxis width={42} allowDecimals={false} />
+
+                    <Tooltip />
+                    <Legend />
+
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="Present"
+                      stackId="attendance"
+                      fill="#16a34a"
+                    />
+
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="Absent"
+                      stackId="attendance"
+                      fill="#dc2626"
+                    />
+
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="Late"
+                      stackId="attendance"
+                      fill="#d97706"
+                    />
+
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="On Leave"
+                      stackId="attendance"
+                      fill="#0284c7"
+                    />
+
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="Pending"
+                      stackId="attendance"
+                      fill="#94a3b8"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </Box>
+            </Box>
+          ) : (
+            <Alert severity="info">
+              {loading
+                ? 'Loading batch attendance...'
+                : 'No batch attendance information is available.'}
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h6">
+            Assigned Batch Overview
+          </Typography>
+        </CardContent>
+
+        <TableContainer>
+          <Table sx={{ minWidth: 950 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Batch</TableCell>
+                <TableCell>Learners</TableCell>
+                <TableCell>Present</TableCell>
+                <TableCell>Absent</TableCell>
+                <TableCell>Late</TableCell>
+                <TableCell>On Leave</TableCell>
+                <TableCell>Pending</TableCell>
+                <TableCell>Attendance %</TableCell>
+                <TableCell>Status</TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {batches.map((item) => {
+                const state = attendanceState(item);
+
+                return (
+                  <TableRow
+                    key={item.batch?.id}
+                    hover
+                  >
+                    <TableCell>
+                      <Typography fontWeight={600}>
+                        {item.batch?.batchName}
+                      </Typography>
+
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                      >
+                        {item.batch?.batchCode}
+                      </Typography>
+                    </TableCell>
+
+                    <TableCell>
+                      {item.totalLearners}
+                    </TableCell>
+
+                    <TableCell
+                      sx={{ color: 'success.main' }}
+                    >
+                      {item.presentCount}
+                    </TableCell>
+
+                    <TableCell
+                      sx={{ color: 'error.main' }}
+                    >
+                      {item.absentCount}
+                    </TableCell>
+
+                    <TableCell>
+                      {item.lateCount}
+                    </TableCell>
+
+                    <TableCell>
+                      {item.onLeaveCount}
+
+                      {item.halfDayLeaveCount > 0 && (
+                        <Typography
+                          display="block"
+                          variant="caption"
+                          color="text.secondary"
+                        >
+                          Half-day:
+                          {' '}{item.halfDayLeaveCount}
+                        </Typography>
+                      )}
+                    </TableCell>
+
+                    <TableCell>
+                      {item.pendingCount}
+                    </TableCell>
+
+                    <TableCell>
+                      {item.attendancePercentage == null
+                        ? '—'
+                        : `${Number(
+                            item.attendancePercentage
+                          ).toFixed(2)}%`}
+                    </TableCell>
+
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        label={state.label}
+                        color={state.color}
+                        variant="outlined"
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+
+              {!loading && batches.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={9}
+                    align="center"
+                    sx={{ py: 5 }}
+                  >
+                    No assigned batches found.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Card>
+
+      <AttendanceSummary
+        summary={data?.attendanceSummary}
+        loading={loading && !data}
+      />
+
+      {data?.generatedAt && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          textAlign="right"
+        >
+          Last updated:
+          {' '}
+          {dayjs(data.generatedAt).format(
+            'DD MMM YYYY, HH:mm:ss'
+          )}
+        </Typography>
+      )}
+    </Stack>
+  );
+}

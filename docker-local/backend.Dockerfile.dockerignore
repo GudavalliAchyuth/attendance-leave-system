@@ -1,0 +1,14 @@
+**
+!pom.xml
+!mvnw
+!.mvn/
+!.mvn/**
+!src/
+!src/main/
+!src/main/**
+**/*.bak
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks

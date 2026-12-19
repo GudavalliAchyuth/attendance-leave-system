@@ -1,0 +1,505 @@
+
+package com.calibo.attendance.attendance.service;
+
+import com.calibo.attendance.assignment.entity.LearnerBatch;
+import com.calibo.attendance.assignment.repository.LearnerBatchRepository;
+import com.calibo.attendance.attendance.dto.AttendanceSummaryResponse;
+import com.calibo.attendance.attendance.entity.Attendance;
+import com.calibo.attendance.attendance.repository.AttendanceRepository;
+import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.auth.authorization.service.AuthorizationService;
+import com.calibo.attendance.auth.authorization.service.ResourceAuthorizationService;
+import com.calibo.attendance.batch.entity.Batch;
+import com.calibo.attendance.batch.repository.BatchRepository;
+import com.calibo.attendance.common.enums.AttendanceStatus;
+import com.calibo.attendance.common.enums.LeaveStatus;
+import com.calibo.attendance.common.exception.*;
+import com.calibo.attendance.learner.entity.Learner;
+import com.calibo.attendance.learner.repository.LearnerRepository;
+import com.calibo.attendance.leave.entity.LeaveApplication;
+import com.calibo.attendance.leave.repository.LeaveApplicationRepository;
+import com.calibo.attendance.settings.service.SystemSettingsReader;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@Transactional(readOnly = true)
+public class AttendanceSummaryService {
+
+    private final AttendanceRepository attendanceRepository;
+    private final LearnerBatchRepository assignmentRepository;
+    private final LearnerRepository learnerRepository;
+    private final BatchRepository batchRepository;
+    private final LeaveApplicationRepository leaveRepository;
+    private final AuthorizationService authorizationService;
+    private final ResourceAuthorizationService resourceAuthorizationService;
+    private final SystemSettingsReader settingsReader;
+    private final WorkingDayService workingDayService;
+    private final AttendanceCalculationService calculationService;
+
+    public AttendanceSummaryService(
+            AttendanceRepository attendanceRepository,
+            LearnerBatchRepository assignmentRepository,
+            LearnerRepository learnerRepository,
+            BatchRepository batchRepository,
+            LeaveApplicationRepository leaveRepository,
+            AuthorizationService authorizationService,
+            ResourceAuthorizationService resourceAuthorizationService,
+            SystemSettingsReader settingsReader,
+            WorkingDayService workingDayService,
+            AttendanceCalculationService calculationService) {
+
+        this.attendanceRepository = attendanceRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.learnerRepository = learnerRepository;
+        this.batchRepository = batchRepository;
+        this.leaveRepository = leaveRepository;
+        this.authorizationService = authorizationService;
+        this.resourceAuthorizationService =
+                resourceAuthorizationService;
+        this.settingsReader = settingsReader;
+        this.workingDayService = workingDayService;
+        this.calculationService = calculationService;
+    }
+
+    private record AttendanceKey(
+            Long learnerId,
+            Long batchId,
+            LocalDate date) {
+    }
+
+    private static class SummaryData {
+
+        private long holidayDays;
+        private long nonWorkingDays;
+
+        private final List<
+                AttendanceCalculationService.DayAttendance>
+                workingDays = new ArrayList<>();
+    }
+
+    public AttendanceSummaryResponse getLearnerSummary(
+            Long learnerId,
+            LocalDate fromDate,
+            LocalDate toDate) {
+
+        authorizationService.requireAnyPermission(
+                Permission.ATTENDANCE_READ_ALL,
+                Permission.ATTENDANCE_READ_OWN);
+
+        validateDateRange(fromDate, toDate);
+
+        if (!authorizationService.getCurrentUser().isAdmin()) {
+
+            resourceAuthorizationService
+                    .requireLearnerOwnership(learnerId);
+        }
+
+        Learner learner = learnerRepository
+                .findById(learnerId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Learner not found"));
+
+        LocalDate effectiveEnd = earlier(
+                toDate, settingsReader.today());
+
+        SummaryData data = new SummaryData();
+
+        if (effectiveEnd.isBefore(fromDate)) {
+
+            return buildResponse(fromDate, toDate, data);
+        }
+
+        List<LearnerBatch> assignments =
+                assignmentRepository.findOverlappingAssignments(
+                        learnerId,
+                        fromDate,
+                        effectiveEnd);
+
+        Map<AttendanceKey, Attendance> records =
+                new HashMap<>();
+
+        attendanceRepository
+                .findByLearner_IdAndAttendanceDateBetween(
+                        learnerId,
+                        fromDate,
+                        effectiveEnd,
+                        Pageable.unpaged())
+                .forEach(attendance ->
+                        records.put(
+                                keyOf(attendance),
+                                attendance));
+
+        List<LeaveApplication> leaves =
+                findRelevantLeaves(
+                        learner.getId(),
+                        fromDate,
+                        effectiveEnd);
+
+        for (LearnerBatch assignment : assignments) {
+
+            collectAssignmentDays(
+                    assignment,
+                    fromDate,
+                    effectiveEnd,
+                    records,
+                    leaves,
+                    data);
+        }
+
+        return buildResponse(fromDate, toDate, data);
+    }
+
+    public AttendanceSummaryResponse getOwnSummary(
+            LocalDate fromDate,
+            LocalDate toDate) {
+
+        return getLearnerSummary(
+                resourceAuthorizationService
+                        .getCurrentLearnerId(),
+                fromDate,
+                toDate);
+    }
+
+    public AttendanceSummaryResponse getBatchSummary(
+            Long batchId,
+            LocalDate fromDate,
+            LocalDate toDate) {
+
+        authorizationService.requireAdminOrTrainer();
+
+        authorizationService.requireAnyPermission(
+                Permission.ATTENDANCE_READ_ALL,
+                Permission.ATTENDANCE_READ_ASSIGNED);
+
+        validateDateRange(fromDate, toDate);
+
+        Batch batch = batchRepository.findById(batchId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Batch not found"));
+
+        LocalDate start = later(
+                fromDate, batch.getStartDate());
+
+        LocalDate end = earlier(
+                earlier(toDate, settingsReader.today()),
+                batch.getEndDate());
+
+        SummaryData data = new SummaryData();
+
+        if (!authorizationService.getCurrentUser().isAdmin()) {
+
+            if (end.isBefore(start)) {
+
+                resourceAuthorizationService
+                        .requireTrainerBatchAccess(
+                                batchId,
+                                settingsReader.today());
+
+            } else {
+
+                for (LocalDate date = start;
+                        !date.isAfter(end);
+                        date = date.plusDays(1)) {
+
+                    resourceAuthorizationService
+                            .requireTrainerBatchAccess(
+                                    batchId, date);
+                }
+            }
+        }
+
+        if (end.isBefore(start)) {
+
+            return buildResponse(fromDate, toDate, data);
+        }
+
+        Map<AttendanceKey, Attendance> records =
+                new HashMap<>();
+
+        attendanceRepository.searchAttendance(
+                        start,
+                        end,
+                        batchId,
+                        null,
+                        null,
+                        Pageable.unpaged())
+                .forEach(attendance ->
+                        records.put(
+                                keyOf(attendance),
+                                attendance));
+
+        Map<Long, List<LeaveApplication>> leaveCache =
+                new HashMap<>();
+
+        assignmentRepository
+                .findByBatch_Id(
+                        batchId,
+                        Pageable.unpaged())
+                .forEach(assignment -> {
+
+                    if (assignment.getAssignedFrom()
+                            .isAfter(end)) {
+                        return;
+                    }
+
+                    if (assignment.getAssignedTo() != null
+                            && assignment.getAssignedTo()
+                                    .isBefore(start)) {
+                        return;
+                    }
+
+                    Long learnerId =
+                            assignment.getLearner().getId();
+
+                    List<LeaveApplication> leaves =
+                            leaveCache.computeIfAbsent(
+                                    learnerId,
+                                    id -> findRelevantLeaves(
+                                            id, start, end));
+
+                    collectAssignmentDays(
+                            assignment,
+                            start,
+                            end,
+                            records,
+                            leaves,
+                            data);
+                });
+
+        return buildResponse(fromDate, toDate, data);
+    }
+
+    private void collectAssignmentDays(
+            LearnerBatch assignment,
+            LocalDate fromDate,
+            LocalDate toDate,
+            Map<AttendanceKey, Attendance> records,
+            List<LeaveApplication> leaves,
+            SummaryData data) {
+
+        Batch batch = assignment.getBatch();
+        Learner learner = assignment.getLearner();
+
+        LocalDate start = later(
+                fromDate,
+                assignment.getAssignedFrom());
+
+        start = later(start, batch.getStartDate());
+
+        start = later(
+                start, learner.getEnrollmentDate());
+
+        LocalDate end = earlier(
+                toDate, batch.getEndDate());
+
+        if (assignment.getAssignedTo() != null) {
+
+            end = earlier(
+                    end, assignment.getAssignedTo());
+        }
+
+        if (end.isBefore(start)) {
+            return;
+        }
+
+        for (LocalDate date = start;
+                !date.isAfter(end);
+                date = date.plusDays(1)) {
+
+            if (!workingDayService.isScheduledWorkingDay(
+                    batch, date)) {
+
+                data.nonWorkingDays++;
+                continue;
+            }
+
+            if (workingDayService.isHoliday(batch, date)) {
+
+                data.holidayDays++;
+                continue;
+            }
+
+            Attendance attendance = records.get(
+                    new AttendanceKey(
+                            learner.getId(),
+                            batch.getId(),
+                            date));
+
+            data.workingDays.add(
+                    resolveDay(
+                            date,
+                            attendance,
+                            leaves));
+        }
+    }
+
+    private AttendanceCalculationService.DayAttendance
+            resolveDay(
+                    LocalDate date,
+                    Attendance attendance,
+                    List<LeaveApplication> leaves) {
+
+        List<LeaveApplication> approvedLeaves =
+                leaves.stream()
+                        .filter(LeaveApplication::isApproved)
+                        .filter(leave ->
+                                leave.coversDate(date))
+                        .toList();
+
+        if (approvedLeaves.size() > 1) {
+
+            throw new ConflictException(
+                    "Overlapping approved leave detected");
+        }
+
+        BigDecimal leaveFraction = BigDecimal.ZERO;
+
+        if (!approvedLeaves.isEmpty()) {
+
+            LeaveApplication approved =
+                    approvedLeaves.getFirst();
+
+            leaveFraction = approved.isHalfDay()
+                    ? new BigDecimal("0.5")
+                    : BigDecimal.ONE;
+        }
+
+        if (leaveFraction.compareTo(
+                BigDecimal.ONE) == 0) {
+
+            return new AttendanceCalculationService
+                    .DayAttendance(
+                            AttendanceStatus.ON_LEAVE,
+                            leaveFraction);
+        }
+
+        boolean pendingLeave =
+                leaves.stream()
+                        .filter(LeaveApplication::isPending)
+                        .anyMatch(leave ->
+                                leave.coversDate(date));
+
+        AttendanceStatus status;
+
+        if (pendingLeave || attendance == null) {
+
+            status = AttendanceStatus.PENDING;
+
+        } else {
+
+            status = attendance.getStatus();
+
+            if (status == AttendanceStatus.ON_LEAVE) {
+
+                throw new ConflictException(
+                        "Attendance leave status requires "
+                        + "reconciliation");
+            }
+        }
+
+        return new AttendanceCalculationService
+                .DayAttendance(status, leaveFraction);
+    }
+
+    private List<LeaveApplication> findRelevantLeaves(
+            Long learnerId,
+            LocalDate fromDate,
+            LocalDate toDate) {
+
+        return leaveRepository.findOverlappingLeave(
+                learnerId,
+                List.of(
+                        LeaveStatus.APPROVED,
+                        LeaveStatus.PENDING),
+                fromDate,
+                toDate);
+    }
+
+    private AttendanceSummaryResponse buildResponse(
+            LocalDate fromDate,
+            LocalDate toDate,
+            SummaryData data) {
+
+        AttendanceCalculationService.CalculationResult result =
+                calculationService.calculate(
+                        data.workingDays);
+
+        return new AttendanceSummaryResponse(
+                fromDate,
+                toDate,
+                result.totalWorkingDays(),
+                data.holidayDays,
+                data.nonWorkingDays,
+                result.presentCount(),
+                result.absentCount(),
+                result.lateCount(),
+                result.pendingCount(),
+                result.fullDayLeaveCount(),
+                result.halfDayLeaveCount(),
+                result.approvedLeaveDays(),
+                result.countableWorkingDays(),
+                result.attendedDays(),
+                result.absentDays(),
+                result.pendingDays(),
+                result.attendancePercentage(),
+                result.pendingCount() == 0);
+    }
+
+    private AttendanceKey keyOf(
+            Attendance attendance) {
+
+        return new AttendanceKey(
+                attendance.getLearner().getId(),
+                attendance.getBatch().getId(),
+                attendance.getAttendanceDate());
+    }
+
+    private void validateDateRange(
+            LocalDate fromDate,
+            LocalDate toDate) {
+
+        if (fromDate == null
+                || toDate == null
+                || toDate.isBefore(fromDate)) {
+
+            throw new BadRequestException(
+                    "Invalid attendance summary date range");
+        }
+
+        if (ChronoUnit.DAYS.between(
+                fromDate, toDate) > 365) {
+
+            throw new BadRequestException(
+                    "Maximum summary range is 366 days");
+        }
+    }
+
+    private LocalDate earlier(
+            LocalDate first,
+            LocalDate second) {
+
+        return first.isBefore(second)
+                ? first : second;
+    }
+
+    private LocalDate later(
+            LocalDate first,
+            LocalDate second) {
+
+        return first.isAfter(second)
+                ? first : second;
+    }
+}

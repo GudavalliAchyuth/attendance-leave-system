@@ -1,0 +1,578 @@
+package com.calibo.attendance.chatbot.service;
+
+import com.calibo.attendance.chatbot.tools.ChatbotToolName;
+import com.calibo.attendance.chatbot.tools.ChatbotToolRegistry;
+import com.calibo.attendance.chatbot.tools.ChatbotToolExecutor;
+import com.calibo.attendance.common.enums.Role;
+import com.calibo.attendance.common.exception.ForbiddenException;
+import com.calibo.attendance.common.exception.ResourceNotFoundException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class ChatbotOrchestrationServiceTest {
+
+    private ChatbotIntentService intentService;
+    private ChatbotPromptService promptService;
+    private ChatbotAccountContextService accountContextService;
+    private ChatbotToolRegistry toolRegistry;
+    private ChatbotToolExecutor toolExecutor;
+    private ChatbotLeaveResponseService leaveResponseService;
+    private ChatbotLiveDataService liveDataService;
+
+    private ChatbotOrchestrationService service;
+
+    @BeforeEach
+    void setUp() {
+
+        intentService = new ChatbotIntentService();
+
+        promptService =
+                mock(ChatbotPromptService.class);
+
+        accountContextService =
+                mock(ChatbotAccountContextService.class);
+
+        toolRegistry =
+                mock(ChatbotToolRegistry.class);
+
+        toolExecutor =
+                mock(ChatbotToolExecutor.class);
+
+        leaveResponseService =
+                mock(ChatbotLeaveResponseService.class);
+
+        liveDataService =
+                mock(ChatbotLiveDataService.class);
+
+        when(accountContextService.getCurrentRole())
+                .thenReturn(Role.LEARNER);
+
+        when(toolRegistry.isAllowed(
+                any(ChatbotToolName.class)
+        )).thenReturn(true);
+
+        service = new ChatbotOrchestrationService(
+                intentService,
+                promptService,
+                accountContextService,
+                toolRegistry,
+                toolExecutor,
+                leaveResponseService,
+                liveDataService
+        );
+    }
+
+    // =========================================
+    // Greeting
+    // =========================================
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "Hi", "Hello!", "Good morning"
+    })
+    void shouldRespondToGreetings(String question) {
+
+        var result = service.processQuestion(question);
+
+        assertEquals(true, result.get("success"));
+        assertEquals("GREETING", result.get("status"));
+
+        assertNull(result.get("tool"));
+        assertNull(result.get("data"));
+
+        verifyNoInteractions(
+                toolExecutor,
+                liveDataService
+        );
+    }
+
+    @Test
+    void shouldRespondToThankYou() {
+
+        var result =
+                service.processQuestion("Thank you!");
+
+        assertEquals(true, result.get("success"));
+        assertEquals("SUCCESS", result.get("status"));
+
+        assertTrue(
+                result.get("message")
+                        .toString()
+                        .contains("welcome")
+        );
+
+        verifyNoInteractions(toolExecutor);
+    }
+
+    // =========================================
+    // Normal attendance request
+    // =========================================
+
+    @Test
+    void shouldGenerateAttendanceResponse() {
+
+        when(toolExecutor.execute(
+                eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY),
+                anyMap()
+        )).thenReturn(
+                Map.of(
+                        "available", true,
+                        "attendancePercentage", 92.5,
+                        "presentDays", 37,
+                        "workingDays", 40
+                )
+        );
+
+        var result = service.processQuestion(
+                "What is my attendance percentage?"
+        );
+
+        assertEquals(true, result.get("success"));
+        assertEquals("SUCCESS", result.get("status"));
+
+        assertTrue(
+                result.get("message")
+                        .toString()
+                        .contains("92.5%")
+        );
+
+        assertEquals(
+                "GET_MY_ATTENDANCE_SUMMARY",
+                result.get("tool")
+        );
+    }
+
+    // =========================================
+    // Personal leave request
+    // =========================================
+
+    @Test
+    void shouldUseLeaveResponseFormatter() {
+
+        String question = "Was my leave approved?";
+
+        Map<String, Object> data = Map.of(
+                "totalApplications", 1L
+        );
+
+        when(toolExecutor.execute(
+                eq(ChatbotToolName.GET_MY_LEAVE_APPLICATIONS),
+                anyMap()
+        )).thenReturn(data);
+
+        when(leaveResponseService.buildMessage(
+                question, data
+        )).thenReturn(
+                "Your leave has been approved."
+        );
+
+        var result = service.processQuestion(question);
+
+        assertEquals(true, result.get("success"));
+
+        assertEquals(
+                "Your leave has been approved.",
+                result.get("message")
+        );
+
+        verify(leaveResponseService)
+                .buildMessage(question, data);
+    }
+
+    // =========================================
+    // Record-specific follow-up
+    // =========================================
+
+    @Test
+    void shouldRetrieveExactReferencedApplication() {
+
+        Map<String, Object> data = Map.of(
+                "recordSpecific", true,
+                "selectedApplicationId", 25L
+        );
+
+        when(liveDataService
+                .getMyLeaveApplicationById(25L))
+                .thenReturn(data);
+
+        when(leaveResponseService.buildMessage(
+                "When was my leave reviewed?",
+                data
+        )).thenReturn(
+                "Your leave was approved on 14 December."
+        );
+
+        var result = service.processQuestion(
+                "When was it approved?",
+                25L
+        );
+
+        assertEquals(true, result.get("success"));
+        assertEquals("SUCCESS", result.get("status"));
+
+        assertEquals(data, result.get("data"));
+
+        assertEquals(
+                "GET_MY_LEAVE_APPLICATIONS",
+                result.get("tool")
+        );
+
+        verify(liveDataService)
+                .getMyLeaveApplicationById(25L);
+
+        verifyNoInteractions(toolExecutor);
+    }
+
+    // =========================================
+    // Follow-up question normalization
+    // =========================================
+
+    @Test
+    void shouldNormalizeDurationFollowUp() {
+
+        Map<String, Object> data = Map.of(
+                "recordSpecific", true,
+                "selectedApplicationId", 25L
+        );
+
+        when(liveDataService
+                .getMyLeaveApplicationById(25L))
+                .thenReturn(data);
+
+        when(leaveResponseService.buildMessage(
+                "What is the leave type and duration?",
+                data
+        )).thenReturn(
+                "Your leave duration is one day."
+        );
+
+        var result = service.processQuestion(
+                "How many days?",
+                25L
+        );
+
+        assertEquals(true, result.get("success"));
+
+        verify(leaveResponseService)
+                .buildMessage(
+                        "What is the leave type and duration?",
+                        data
+                );
+    }
+
+    // =========================================
+    // Unauthorized normal request
+    // =========================================
+
+    @Test
+    void shouldRejectUnauthorizedTool() {
+
+        when(toolRegistry.isAllowed(
+                ChatbotToolName.GET_ACADEMY_OVERVIEW
+        )).thenReturn(false);
+
+        var result = service.processQuestion(
+                "Show academy statistics"
+        );
+
+        assertEquals(false, result.get("success"));
+        assertEquals("ACCESS_DENIED", result.get("status"));
+
+        assertNull(result.get("data"));
+
+        verifyNoInteractions(toolExecutor);
+    }
+
+    // =========================================
+    // Unauthorized contextual request
+    // =========================================
+
+    @Test
+    void shouldRejectUnauthorizedContextTool() {
+
+        when(toolRegistry.isAllowed(
+                ChatbotToolName.GET_MY_LEAVE_APPLICATIONS
+        )).thenReturn(false);
+
+        var result = service.processQuestion(
+                "When was it approved?",
+                25L
+        );
+
+        assertEquals(false, result.get("success"));
+        assertEquals("ACCESS_DENIED", result.get("status"));
+
+        assertNull(result.get("data"));
+
+        verifyNoInteractions(liveDataService);
+    }
+
+    // =========================================
+    // Ownership rejection
+    // =========================================
+
+    @Test
+    void shouldHandleApplicationOwnershipRejection() {
+
+        when(liveDataService
+                .getMyLeaveApplicationById(99L))
+                .thenThrow(new ForbiddenException(
+                        "Private application information"
+                ));
+
+        var result = service.processQuestion(
+                "When was it approved?",
+                99L
+        );
+
+        assertEquals(false, result.get("success"));
+        assertEquals("ACCESS_DENIED", result.get("status"));
+
+        assertNull(result.get("data"));
+
+        assertFalse(
+                result.get("message")
+                        .toString()
+                        .contains(
+                                "Private application information"
+                        )
+        );
+
+        verifyNoInteractions(leaveResponseService);
+    }
+
+    // =========================================
+    // Invalid application reference
+    // =========================================
+
+    @Test
+    void shouldHandleInvalidApplicationReference() {
+
+        when(liveDataService
+                .getMyLeaveApplicationById(-1L))
+                .thenThrow(
+                        new IllegalArgumentException(
+                                "Invalid ID"
+                        )
+                );
+
+        var result = service.processQuestion(
+                "Check again",
+                -1L
+        );
+
+        assertEquals(false, result.get("success"));
+
+        assertEquals(
+                "INVALID_REQUEST",
+                result.get("status")
+        );
+
+        assertNull(result.get("data"));
+    }
+
+    // =========================================
+    // Unavailable data
+    // =========================================
+
+    @Test
+    void shouldHandleUnavailableToolData() {
+
+        when(toolExecutor.execute(
+                eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY),
+                anyMap()
+        )).thenReturn(null);
+
+        var result = service.processQuestion(
+                "What is my attendance percentage?"
+        );
+
+        assertEquals(false, result.get("success"));
+        assertEquals("NO_DATA", result.get("status"));
+
+        assertNull(result.get("data"));
+    }
+
+    // =========================================
+    // Safe exception handling
+    // =========================================
+
+    @Test
+    void shouldHandleUnexpectedToolFailure() {
+
+        when(toolExecutor.execute(
+                eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY),
+                anyMap()
+        )).thenThrow(
+                new IllegalStateException(
+                        "Internal database information"
+                )
+        );
+
+        var result = service.processQuestion(
+                "What is my attendance percentage?"
+        );
+
+        assertEquals(false, result.get("success"));
+
+        assertEquals(
+                "PROCESSING_ERROR",
+                result.get("status")
+        );
+
+        assertNull(result.get("data"));
+
+        assertFalse(
+                result.get("message")
+                        .toString()
+                        .contains(
+                                "Internal database information"
+                        )
+        );
+    }
+
+    @Test
+    void shouldHandleInvalidToolArguments() {
+
+        when(toolExecutor.execute(
+                eq(ChatbotToolName.GET_MY_LEAVE_APPLICATIONS),
+                anyMap()
+        )).thenThrow(
+                new IllegalArgumentException(
+                        "Invalid leave date"
+                )
+        );
+
+        var result = service.processQuestion(
+                "Was my leave on 31 February approved?"
+        );
+
+        assertEquals(false, result.get("success"));
+
+        assertEquals(
+                "INVALID_REQUEST",
+                result.get("status")
+        );
+    }
+
+    // =========================================
+    // Question validation
+    // =========================================
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "   "})
+    void shouldRejectEmptyQuestions(String question) {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.processQuestion(question)
+        );
+
+        verifyNoInteractions(
+                toolExecutor,
+                liveDataService
+        );
+    }
+
+    @Test
+    void shouldRejectOversizedQuestions() {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.processQuestion(
+                        "a".repeat(501)
+                )
+        );
+    }
+
+    // =========================================
+    // Null context falls back to normal execution
+    // =========================================
+
+    @Test
+    void shouldProcessNormallyWithoutApplicationId() {
+
+        var result = service.processQuestion(
+                "Hello",
+                null
+        );
+
+        assertEquals("GREETING", result.get("status"));
+
+        verifyNoInteractions(liveDataService);
+    }
+
+    // =========================================
+    // Chatbot capabilities
+    // =========================================
+
+    @Test
+    void shouldExposeReadOnlyCapabilities() {
+
+        when(toolRegistry.getAvailableTools())
+                .thenReturn(List.of());
+
+        var result = service.getCapabilities();
+
+        assertEquals("LEARNER", result.get("role"));
+        assertEquals(true, result.get("readOnly"));
+        assertEquals("RULE_BASED", result.get("mode"));
+
+        assertNotNull(result.get("availableTools"));
+    }
+
+    @Test
+    void shouldDelegateSystemPromptConstruction() {
+
+        when(promptService.buildSystemPrompt())
+                .thenReturn("Read-only attendance assistant");
+
+        assertEquals(
+                "Read-only attendance assistant",
+                service.buildSystemPrompt()
+        );
+    }
+    @Test
+void shouldHideNonexistentApplicationDetails() {
+
+    when(accountContextService.getCurrentRole())
+            .thenReturn(Role.LEARNER);
+
+    when(toolRegistry.isAllowed(
+            ChatbotToolName.GET_MY_LEAVE_APPLICATIONS
+    )).thenReturn(true);
+
+    when(liveDataService.getMyLeaveApplicationById(999L))
+            .thenThrow(
+                    new ResourceNotFoundException(
+                            "Leave application not found"
+                    )
+            );
+
+    var result = service.processQuestion(
+            "Check again",
+            999L
+    );
+
+    assertEquals(false, result.get("success"));
+
+    assertEquals(
+            "ACCESS_DENIED",
+            result.get("status")
+    );
+
+    assertNull(result.get("data"));
+
+    verifyNoInteractions(leaveResponseService);
+}
+}

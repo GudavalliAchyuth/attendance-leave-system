@@ -10,7 +10,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import org.springframework.core.annotation.Order;
-
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
 
 import org.springframework.security.config.Customizer;
@@ -52,7 +53,7 @@ public class SecurityConfiguration {
 
             CustomAuthenticationEntryPoint authenticationEntryPoint,
             CustomAccessDeniedHandler accessDeniedHandler)
-            throws Exception {
+                throws Exception {
 
         http
 
@@ -60,7 +61,9 @@ public class SecurityConfiguration {
                         "/api/auth/csrf",
                         "/api/auth/login",
                         "/api/auth/refresh",
-                        "/api/auth/logout"
+                        "/api/auth/logout",
+                        "/api/auth/forgot-password",
+                        "/api/auth/reset-password"
                 )
 
                 .cors(cors -> cors
@@ -129,7 +132,9 @@ public class SecurityConfiguration {
                                 HttpMethod.POST,
                                 "/api/auth/login",
                                 "/api/auth/refresh",
-                                "/api/auth/logout"
+                                "/api/auth/logout",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password"
                         ).permitAll()
 
                         .anyRequest().denyAll()
@@ -167,8 +172,10 @@ public class SecurityConfiguration {
 
             CustomAuthenticationEntryPoint authenticationEntryPoint,
 
-            CustomAccessDeniedHandler accessDeniedHandler)
-            throws Exception {
+            CustomAccessDeniedHandler accessDeniedHandler,
+
+            Environment environment)
+                throws Exception {
 
         http
 
@@ -215,26 +222,41 @@ public class SecurityConfiguration {
                         )
                 )
 
-                .authorizeHttpRequests(authorize -> authorize
+                .authorizeHttpRequests(authorize -> {
 
-                        .requestMatchers(
-                                HttpMethod.OPTIONS,
-                                "/api/**"
-                        ).permitAll()
+        if (environment.acceptsProfiles(
+                Profiles.of("dev"))) {
 
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/actuator/health",
-                                "/actuator/health/liveness",
-                                "/actuator/health/readiness"
-                        ).permitAll()
+            authorize.requestMatchers(
+                HttpMethod.GET,
+                "/swagger-ui.html",
+                "/swagger-ui/**",
+                "/v3/api-docs",
+                "/v3/api-docs/**",
+                "/v3/api-docs.yaml"
+            ).permitAll();
+        }
 
-                        .requestMatchers(
-                                "/api/**"
-                        ).authenticated()
+    authorize
 
-                        .anyRequest().denyAll()
-                )
+            .requestMatchers(
+                    HttpMethod.OPTIONS,
+                    "/api/**"
+            ).permitAll()
+
+            .requestMatchers(
+                    HttpMethod.GET,
+                    "/actuator/health",
+                    "/actuator/health/liveness",
+                    "/actuator/health/readiness"
+            ).permitAll()
+
+            .requestMatchers(
+                    "/api/**"
+            ).authenticated()
+
+            .anyRequest().denyAll();
+})
 
                 .oauth2ResourceServer(oauth2 -> oauth2
 

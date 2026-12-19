@@ -1,0 +1,715 @@
+import { useEffect, useState } from 'react';
+
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Divider,
+  LinearProgress,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
+
+import {
+  SchoolOutlined,
+  CalendarMonthOutlined,
+  EventAvailableOutlined,
+  CheckCircleOutlined,
+  AccessTimeOutlined,
+  NotificationsOutlined,
+  RefreshOutlined,
+  PercentOutlined,
+  FactCheckOutlined,
+} from '@mui/icons-material';
+
+import { useNavigate } from 'react-router-dom';
+
+import dayjs from 'dayjs';
+
+import { useAuth } from '@/context/AuthContext';
+
+import PageHeader from '@/components/common/PageHeader';
+import KpiCard from '@/components/common/KpiCard';
+
+import AttendanceStatusChip
+  from '@/features/attendance/AttendanceStatusChip';
+
+import LeaveStatusChip
+  from '@/features/leaves/LeaveStatusChip';
+
+import dashboardService
+  from '@/services/dashboardService';
+
+import { getErrorMessage } from '@/api/apiClient';
+
+// Use the same equivalent-day values for the ring and its text alternative.
+function distributionGradient(items) {
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  if (!total) return 'none';
+
+  let cumulative = 0;
+  const stops = items.map(({ color, value }) => {
+    const start = (cumulative / total) * 100;
+    cumulative += value;
+    const end = (cumulative / total) * 100;
+    return `${color} ${start}% ${end}%`;
+  });
+
+  return `conic-gradient(${stops.join(', ')})`;
+}
+
+function AttendanceDistribution({ items }) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', sm: 'auto minmax(0, 1fr)' },
+        alignItems: 'center',
+        gap: { xs: 2, sm: 5 },
+        maxWidth: 620,
+        mx: 'auto',
+        mt: 2,
+      }}
+    >
+      <Box
+        aria-hidden="true"
+        sx={{
+          width: { xs: 144, sm: 180 },
+          maxWidth: '100%',
+          aspectRatio: '1',
+          mx: 'auto',
+          borderRadius: '50%',
+          backgroundImage: distributionGradient(items),
+          maskImage: 'radial-gradient(circle, transparent 45%, black 46%)',
+        }}
+      />
+      <Box component="dl" sx={{ m: 0 }}>
+        {items.map(({ name, value, color }) => (
+          <Box key={name} sx={{ display: 'flex', gap: 2, py: 1 }}>
+            <Typography component="dt" variant="body2" sx={{ flex: 1 }}>
+              <Box
+                component="span"
+                sx={{
+                  display: 'inline-block', width: 10, height: 10,
+                  bgcolor: color, borderRadius: '50%', mr: 1,
+                }}
+              />
+              {name}
+            </Typography>
+            <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 600 }}>
+              {value} {value === 1 ? 'day' : 'days'}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+export default function LearnerDashboard() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDashboard() {
+      setLoading(true);
+      setError('');
+
+      try {
+        const result =
+          await dashboardService.getLearnerDashboard({
+            signal: controller.signal,
+          });
+
+        if (!controller.signal.aborted) {
+          setData(result);
+        }
+      } catch (requestError) {
+        if (!controller.signal.aborted) {
+          setError(getErrorMessage(requestError));
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadDashboard();
+
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  function refresh() {
+    setReloadKey((previous) => previous + 1);
+  }
+
+  const summary = data?.attendanceSummary;
+  const currentBatch = data?.currentBatch;
+  const todayAttendance = data?.todayAttendance;
+
+  const percentage =
+    summary?.attendancePercentage == null
+      ? '—'
+      : `${Number(
+          summary.attendancePercentage
+        ).toFixed(2)}%`;
+
+  const metrics = [
+    {
+      title: 'Attendance Percentage',
+      value: percentage,
+      icon: PercentOutlined,
+      color: '#2563eb',
+    },
+    {
+      title: 'Present Days',
+      value: summary?.presentDays,
+      icon: CheckCircleOutlined,
+      color: '#16a34a',
+    },
+    {
+      title: 'Absent Days',
+      value: summary?.absentDays,
+      icon: FactCheckOutlined,
+      color: '#dc2626',
+    },
+    {
+      title: 'Late Days',
+      value: summary?.lateDays,
+      icon: AccessTimeOutlined,
+      color: '#d97706',
+    },
+    {
+      title: 'Approved Leave Days',
+      value: summary?.approvedLeaveDays,
+      icon: EventAvailableOutlined,
+      color: '#0284c7',
+    },
+    {
+      title: 'Pending Leave Applications',
+      value: data?.pendingLeaveApplications,
+      icon: AccessTimeOutlined,
+      color: '#d97706',
+    },
+    {
+      title: 'Pending Attendance Days',
+      value: summary?.pendingDays,
+      icon: CalendarMonthOutlined,
+      color: '#64748b',
+    },
+    {
+      title: 'Unread Notifications',
+      value: data?.notificationSummary?.unreadNotifications,
+      icon: NotificationsOutlined,
+      color: '#7c3aed',
+    },
+  ];
+
+  const chartData = [
+    {
+      name: 'Attended',
+      value: Number(summary?.attendedDays ?? 0),
+      color: '#16a34a',
+    },
+    {
+      name: 'Absent',
+      value: Number(summary?.absentEquivalentDays ?? 0),
+      color: '#dc2626',
+    },
+    {
+      name: 'Approved Leave',
+      value: Number(summary?.approvedLeaveDays ?? 0),
+      color: '#0284c7',
+    },
+    {
+      name: 'Pending',
+      value: Number(summary?.pendingEquivalentDays ?? 0),
+      color: '#94a3b8',
+    },
+  ].filter((item) => item.value > 0);
+
+  const quickActions = [
+    {
+      label: 'My Attendance',
+      icon: FactCheckOutlined,
+      path: '/learner/attendance',
+    },
+    {
+      label: 'Attendance Calendar',
+      icon: CalendarMonthOutlined,
+      path: '/learner/calendar',
+    },
+    {
+      label: 'Apply for Leave',
+      icon: EventAvailableOutlined,
+      path: '/learner/leaves',
+    },
+    {
+      label: 'My Batches',
+      icon: SchoolOutlined,
+      path: '/learner/batches',
+    },
+    {
+      label: 'My Reports',
+      icon: FactCheckOutlined,
+      path: '/learner/reports',
+    },
+    {
+      label: 'Notifications',
+      icon: NotificationsOutlined,
+      path: '/notifications',
+    },
+  ];
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader
+        title={`Welcome, ${data?.learner?.fullName || user?.fullName || 'Learner'}`}
+        description="Track your attendance, batch information and leave applications."
+        actions={
+          <Button
+            variant="outlined"
+            sx={{ alignSelf: 'center', flexShrink: 0, minHeight: 40 }}
+            startIcon={<RefreshOutlined />}
+            disabled={loading}
+            onClick={refresh}
+          >
+            Refresh
+          </Button>
+        }
+      />
+
+      {loading && <LinearProgress />}
+
+      {error && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              color="inherit"
+              size="small"
+              onClick={refresh}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            md: 'repeat(2, minmax(0, 1fr))',
+          },
+          gap: 2,
+        }}
+      >
+        <Card>
+          <CardContent>
+            <Stack spacing={2}>
+              <Typography variant="h6">
+                Current Batch
+              </Typography>
+
+              {currentBatch ? (
+                <>
+                  <Typography
+                    variant="h5"
+                    color="primary.main"
+                    fontWeight={700}
+                  >
+                    {currentBatch.batchName}
+                  </Typography>
+
+                  <Typography color="text.secondary">
+                    {currentBatch.batchCode}
+                    {' • '}
+                    {currentBatch.courseName}
+                  </Typography>
+
+                  <Divider />
+
+                  <Typography variant="body2">
+                    Start Date:
+                    {' '}{currentBatch.startDate}
+                  </Typography>
+
+                  <Typography variant="body2">
+                    End Date:
+                    {' '}
+                    {currentBatch.endDate || 'Open-ended'}
+                  </Typography>
+                </>
+              ) : (
+                <Typography color="text.secondary">
+                  {loading
+                    ? 'Loading batch information...'
+                    : 'No current batch information available.'}
+                </Typography>
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent>
+            <Stack spacing={2}>
+              <Typography variant="h6">
+                Today's Attendance
+              </Typography>
+
+              <Typography color="text.secondary">
+                {data?.dashboardDate
+                  ? dayjs(data.dashboardDate)
+                      .format('DD MMMM YYYY')
+                  : '—'}
+              </Typography>
+
+              {todayAttendance ? (
+                <>
+                  <Box>
+                    <AttendanceStatusChip
+                      status={todayAttendance.status}
+                      leaveFraction={
+                        todayAttendance.leaveFraction
+                      }
+                    />
+                  </Box>
+
+                  <Typography variant="body2">
+                    Marked By:
+                    {' '}
+                    {todayAttendance.markedByName || '—'}
+                  </Typography>
+
+                  <Typography
+                    variant="body2"
+                    sx={{ overflowWrap: 'anywhere' }}
+                  >
+                    Remarks:
+                    {' '}
+                    {todayAttendance.remarks || 'None'}
+                  </Typography>
+                </>
+              ) : (
+                <Alert severity="info">
+                  {loading
+                    ? 'Loading attendance...'
+                    : 'No attendance record is available for today.'}
+                </Alert>
+              )}
+            </Stack>
+          </CardContent>
+        </Card>
+      </Box>
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            md: 'repeat(4, minmax(0, 1fr))',
+          },
+          gap: 2,
+        }}
+      >
+        {metrics.map((metric) => (
+          <KpiCard
+            key={metric.title}
+            {...metric}
+            loading={loading && !data}
+          />
+        ))}
+      </Box>
+
+      {summary && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+        >
+          Attendance summary period:
+          {' '}{summary.fromDate}
+          {' to '}{summary.toDate}
+        </Typography>
+      )}
+
+      {summary?.calculationComplete === false && (
+        <Alert severity="warning">
+          Your attendance percentage is provisional
+          because some attendance records are pending.
+        </Alert>
+      )}
+
+      <Card>
+        <CardContent>
+          <Stack spacing={2}>
+            <Typography variant="h6">
+              Quick Actions
+            </Typography>
+
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{
+                flexWrap: 'wrap',
+                '& > button': { width: { xs: '100%', sm: 'auto' } },
+              }}
+            >
+              {quickActions.map((action) => {
+                const ActionIcon = action.icon;
+
+                return (
+                  <Button
+                    key={action.path}
+                    variant="outlined"
+                    startIcon={<ActionIcon />}
+                    onClick={() =>
+                      navigate(action.path)
+                    }
+                  >
+                    {action.label}
+                  </Button>
+                );
+              })}
+            </Stack>
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography variant="h6">
+            Attendance Distribution
+          </Typography>
+
+          <Typography
+            variant="body2"
+            color="text.secondary"
+          >
+            Distribution by equivalent working days.
+          </Typography>
+
+          {chartData.length > 0 ? (
+            <AttendanceDistribution items={chartData} />
+          ) : (
+            <Alert severity="info" sx={{ mt: 2 }}>
+              No attendance distribution is available.
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1,
+            }}
+          >
+            <Typography variant="h6">
+              Recent Attendance
+            </Typography>
+
+            <Button
+              onClick={() =>
+                navigate('/learner/attendance')
+              }
+            >
+              View All
+            </Button>
+          </Stack>
+        </CardContent>
+
+        <TableContainer>
+          <Table sx={{ minWidth: 600 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell>Batch</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Remarks</TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {(data?.recentAttendance ?? []).map(
+                (record) => (
+                  <TableRow
+                    key={
+                      record.id ??
+                      `${record.attendanceDate}-${record.batch?.id}`
+                    }
+                    hover
+                  >
+                    <TableCell>
+                      {record.attendanceDate}
+                    </TableCell>
+
+                    <TableCell>
+                      {record.batch?.batchName}
+                    </TableCell>
+
+                    <TableCell>
+                      <AttendanceStatusChip
+                        status={record.status}
+                        leaveFraction={record.leaveFraction}
+                      />
+                    </TableCell>
+
+                    <TableCell
+                      sx={{
+                        maxWidth: 300,
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {record.remarks || '—'}
+                    </TableCell>
+                  </TableRow>
+                )
+              )}
+
+              {!loading &&
+                !data?.recentAttendance?.length && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      align="center"
+                    >
+                      No recent attendance records.
+                    </TableCell>
+                  </TableRow>
+                )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 1,
+            }}
+          >
+            <Typography variant="h6">
+              Recent Leave Applications
+            </Typography>
+
+            <Button
+              onClick={() =>
+                navigate('/learner/leaves')
+              }
+            >
+              View All
+            </Button>
+          </Stack>
+        </CardContent>
+
+        <TableContainer>
+          <Table sx={{ minWidth: 600 }}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Leave Type</TableCell>
+                <TableCell>From</TableCell>
+                <TableCell>To</TableCell>
+                <TableCell>Days</TableCell>
+                <TableCell>Status</TableCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {(data?.recentLeaveApplications ?? []).map(
+                (application) => (
+                  <TableRow
+                    key={application.id}
+                    hover
+                  >
+                    <TableCell>
+                      {application.leaveType === 'HALF_DAY'
+                        ? 'Half-day'
+                        : 'Full-day'}
+                    </TableCell>
+
+                    <TableCell>
+                      {application.fromDate}
+                    </TableCell>
+
+                    <TableCell>
+                      {application.toDate}
+                    </TableCell>
+
+                    <TableCell>
+                      {application.requestedLeaveDays}
+                    </TableCell>
+
+                    <TableCell>
+                      <LeaveStatusChip
+                        status={application.status}
+                      />
+                    </TableCell>
+                  </TableRow>
+                )
+              )}
+
+              {!loading &&
+                !data?.recentLeaveApplications?.length && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      align="center"
+                    >
+                      No recent leave applications.
+                    </TableCell>
+                  </TableRow>
+                )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+      </Card>
+
+      {data?.generatedAt && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          textAlign="right"
+        >
+          Last updated:
+          {' '}
+          {dayjs(data.generatedAt).format(
+            'DD MMM YYYY, HH:mm:ss'
+          )}
+        </Typography>
+      )}
+    </Stack>
+  );
+}

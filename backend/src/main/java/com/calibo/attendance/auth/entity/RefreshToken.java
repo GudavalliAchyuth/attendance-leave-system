@@ -5,10 +5,8 @@ import com.calibo.attendance.user.entity.User;
 
 import jakarta.persistence.*;
 
-import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
-
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Entity
 @Table(
@@ -48,11 +46,9 @@ public class RefreshToken {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
-    @Generated(event = EventType.INSERT)
     @Column(
             name = "created_at",
             nullable = false,
-            insertable = false,
             updatable = false
     )
     private Instant createdAt;
@@ -90,6 +86,9 @@ public class RefreshToken {
                 expiresAt.isAfter(issuedAt),
                 "Token expiration must be after issuance"
         );
+
+        // Use the issuance clock for creation and expiry. Avoid rounding creation into the future.
+        this.createdAt = issuedAt.truncatedTo(ChronoUnit.MICROS);
     }
 
     public Long getId() {
