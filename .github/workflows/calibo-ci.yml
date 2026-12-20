@@ -76,6 +76,12 @@ jobs:
           export JWT_SECRET="$key" APP_SECURITY_JWT_SECRET="$key"
           export JWT_ISSUER=calibo-attendance JWT_AUDIENCE=calibo-attendance-api JWT_ACCESS_TOKEN_EXPIRATION=15m
           sed -i 's/\r$//' mvnw
+          for delay in 10 30 60 0; do
+            if sh ./mvnw --version; then break; fi
+            if [ "$delay" -eq 0 ]; then exit 1; fi
+            echo "Maven setup failed. Retrying in $delay seconds."
+            sleep "$delay"
+          done
           sh ./mvnw -B -ntp -DfailIfNoTests=true test
           python3 - <<'PY'
           from pathlib import Path
