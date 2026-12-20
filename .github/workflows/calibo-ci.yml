@@ -1,0 +1,115 @@
+name: Calibo CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calibo-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - working-directory: frontend
+        run: |
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run build
+
+  backend:
+    name: Maven regression with PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run tests against an isolated database
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          rootpw=$(openssl rand -hex 32)
+          pw=$(openssl rand -hex 32)
+          key=$(openssl rand -base64 32)
+          for value in "$rootpw" "$pw" "$key"; do echo "::add-mask::$value"; done
+          image=postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+          db=$(POSTGRES_PASSWORD="$rootpw" docker run -d --rm -e POSTGRES_PASSWORD \
+            -p 127.0.0.1:5432:5432 "$image")
+          trap 'docker rm -f -v "$db" >/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
+            sleep 2
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres
+          APP_PASSWORD="$pw" docker exec -i -e APP_PASSWORD "$db" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv pw APP_PASSWORD
+          CREATE ROLE attendance_app LOGIN PASSWORD :'pw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE attendance_test_db OWNER attendance_app;
+          SQL
+          url=jdbc:postgresql://127.0.0.1:5432/attendance_test_db
+          export SPRING_PROFILES_ACTIVE=test TEST_DB_URL="$url" DB_URL="$url"
+          export SPRING_DATASOURCE_URL="$url" SPRING_FLYWAY_URL="$url"
+          export TEST_DB_USERNAME=attendance_app DB_USERNAME=attendance_app
+          export SPRING_DATASOURCE_USERNAME=attendance_app SPRING_FLYWAY_USER=attendance_app
+          export TEST_DB_PASSWORD="$pw" DB_PASSWORD="$pw"
+          export SPRING_FLYWAY_PASSWORD="$pw" SPRING_DATASOURCE_PASSWORD="$pw"
+          export JWT_SECRET="$key" APP_SECURITY_JWT_SECRET="$key"
+          export JWT_ISSUER=calibo-attendance JWT_AUDIENCE=calibo-attendance-api JWT_ACCESS_TOKEN_EXPIRATION=15m
+          sed -i 's/\r$//' mvnw
+          sh ./mvnw -B -ntp -DfailIfNoTests=true test
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          suites = [ET.parse(f).getroot() for f in Path('target/surefire-reports').glob('TEST-*.xml')]
+          counts = {k: sum(int(s.get(k, 0)) for s in suites) for k in ('tests','failures','errors','skipped')}
+          print(counts)
+          if not counts['tests'] or any(counts[k] for k in ('failures','errors','skipped')):
+              raise SystemExit('Review Maven test results')
+          PY
+
+  images:
+    name: Docker builds, Trivy and smoke tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22'
+      - name: Prepare the runner for the existing verifier
+        run: |
+          docker context create desktop-linux --docker host=unix:///var/run/docker.sock
+          docker --context desktop-linux pull aquasec/trivy:0.77.0
+      - name: Run hardened image verification
+        run: node docker-hardened/verify.mjs
+      - name: Show verification summary
+        if: always()
+        run: |
+          for file in "$HOME"/CaliboSecurityReports/hardened-*/summary.txt; do
+            if [ -f "$file" ]; then
+              echo '### Docker verification' >> "$GITHUB_STEP_SUMMARY"
+              sed 's/^/    /' "$file" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
