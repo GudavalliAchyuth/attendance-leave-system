@@ -1,0 +1,12 @@
+**
+!backend/pom.xml
+!backend/mvnw
+!backend/.mvn/**
+!backend/src/main/**
+**/*.bak
+**/.env*
+**/secrets.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
