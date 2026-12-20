@@ -278,6 +278,8 @@ export default function AttendanceCalendar({
                     alignItems: 'flex-start',
                     justifyContent: 'flex-start',
                     minWidth: 0,
+                    overflowWrap: 'anywhere',
+                    '& > .MuiTypography-root': { maxWidth: '100%' },
                     minHeight: {
                       xs: 65,
                       sm: 100,
@@ -409,10 +411,15 @@ export default function AttendanceCalendar({
           </Typography>
 
           <Stack
-            direction="row"
-            spacing={2}
-            useFlexGap
-            flexWrap="wrap"
+            data-layout="calendar-legend"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
+              columnGap: 2,
+              rowGap: 1.5,
+              alignItems: 'center',
+              overflowWrap: 'anywhere',
+            }}
           >
             {Object.entries(DAY_STYLES)
               .filter(([key]) => key !== 'UNKNOWN')
@@ -420,13 +427,14 @@ export default function AttendanceCalendar({
                 <Stack
                   key={key}
                   direction="row"
-                  alignItems="center"
+                  sx={{ alignItems: 'center', minWidth: 0 }}
                   spacing={1}
                 >
                   <Box
                     sx={{
                       width: 12,
                       height: 12,
+                      flexShrink: 0,
                       borderRadius: 0.5,
                       bgcolor: style.color,
                     }}

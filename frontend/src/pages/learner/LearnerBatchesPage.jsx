@@ -140,20 +140,22 @@ export default function LearnerBatchesPage() {
         sx={{
           display: 'grid',
           gridTemplateColumns: {
-            xs: '1fr',
+            xs: 'minmax(0, 1fr)',
             lg: 'repeat(2, minmax(0, 1fr))',
           },
           gap: 3,
         }}
       >
         {batches.map((batch) => (
-          <Card key={batch.id}>
+          <Card key={batch.id} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
             <CardContent>
               <Stack spacing={3}>
                 <Stack
                   direction="row"
-                  alignItems="flex-start"
-                  justifyContent="space-between"
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: 'flex-start',
+                    justifyContent: 'space-between', overflowWrap: 'anywhere',
+                    '& > :first-child': { minWidth: 0, flex: '1 1 180px' } }}
                   spacing={2}
                 >
                   <Stack
@@ -212,7 +214,7 @@ export default function LearnerBatchesPage() {
                   sx={{
                     display: 'grid',
                     gridTemplateColumns: {
-                      xs: '1fr',
+                      xs: 'minmax(0, 1fr)',
                       sm: '1fr 1fr',
                     },
                     gap: 2,
@@ -260,7 +262,8 @@ export default function LearnerBatchesPage() {
                     direction="row"
                     spacing={1}
                     useFlexGap
-                    flexWrap="wrap"
+                    data-layout="working-days"
+                    sx={{ flexWrap: 'wrap', minWidth: 0, rowGap: 1 }}
                   >
                     {(batch.workingDays ?? []).map(
                       (day) => (
@@ -302,9 +305,11 @@ export default function LearnerBatchesPage() {
                         <Stack
                           key={trainer.id}
                           direction="row"
-                          alignItems="center"
-                          spacing={2}
+                          useFlexGap
+                          spacing={1.5}
                           sx={{
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
                             p: 1.5,
                             border: 1,
                             borderColor: 'divider',
@@ -313,7 +318,7 @@ export default function LearnerBatchesPage() {
                         >
                           <PersonOutlined color="primary" />
 
-                          <Box sx={{ flex: 1 }}>
+                          <Box sx={{ minWidth: 0, flex: '1 1 120px' }}>
                             <Typography fontWeight={600}>
                               {trainer.fullName}
                             </Typography>
@@ -361,7 +366,10 @@ export default function LearnerBatchesPage() {
                   direction="row"
                   spacing={1}
                   useFlexGap
-                  flexWrap="wrap"
+                  sx={{
+                    flexWrap: 'wrap',
+                    '& > button': { flex: '1 1 160px', minWidth: 0 },
+                  }}
                 >
                   <Button
                     variant="contained"

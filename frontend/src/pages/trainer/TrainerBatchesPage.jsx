@@ -10,12 +10,6 @@ import {
   Divider,
   LinearProgress,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   TextField,
   Typography,
 } from '@mui/material';
@@ -29,7 +23,8 @@ import {
 
 import { useNavigate } from 'react-router-dom';
 
-import dayjs from 'dayjs';
+import TrainerRosterDialog from '@/features/assignments/TrainerRosterDialog';
+import TrainerChecks from '@/features/assignments/TrainerChecks.jsx';
 
 import PageHeader from '@/components/common/PageHeader';
 
@@ -37,8 +32,6 @@ import BatchDetailsDialog
   from '@/features/batches/BatchDetailsDialog';
 
 import batchService from '@/services/batchService';
-import assignmentService from '@/services/assignmentService';
-
 import { getErrorMessage } from '@/api/apiClient';
 
 const WORKING_DAYS = {
@@ -60,28 +53,15 @@ const STATUS_COLORS = {
 export default function TrainerBatchesPage() {
   const navigate = useNavigate();
 
-  const today = dayjs().format('YYYY-MM-DD');
-
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [keyword, setKeyword] = useState('');
-  const [selectedBatchId, setSelectedBatchId] =
-    useState(null);
+  const [rosterBatch, setRosterBatch] = useState(null);
 
   const [detailsBatch, setDetailsBatch] =
     useState(null);
-
-  const [roster, setRoster] = useState([]);
-  const [rosterLoading, setRosterLoading] =
-    useState(false);
-
-  const [rosterError, setRosterError] =
-    useState('');
-
-  const [learnerSearch, setLearnerSearch] =
-    useState('');
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -105,17 +85,10 @@ export default function TrainerBatchesPage() {
           : result.content ?? [];
 
         setBatches(items);
-
-        setSelectedBatchId((previous) =>
-          items.some((item) => item.id === previous)
-            ? previous
-            : items[0]?.id ?? null
-        );
       } catch (requestError) {
         if (!controller.signal.aborted) {
           setError(getErrorMessage(requestError));
           setBatches([]);
-          setSelectedBatchId(null);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -128,58 +101,6 @@ export default function TrainerBatchesPage() {
 
     return () => controller.abort();
   }, [reloadKey]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadRoster() {
-      // Reset request-specific state before loading.
-      setRoster([]);
-      setRosterError('');
-
-      if (!selectedBatchId) {
-        setRosterLoading(false);
-        return;
-      }
-
-      setRosterLoading(true);
-
-      try {
-        const result =
-          await assignmentService.getBatchLearners(
-            selectedBatchId,
-            today,
-            { signal: controller.signal }
-          );
-
-        if (!controller.signal.aborted) {
-          setRoster(
-            Array.isArray(result)
-              ? result
-              : result.content ?? []
-          );
-        }
-      } catch (requestError) {
-        if (!controller.signal.aborted) {
-          setRosterError(
-            getErrorMessage(requestError)
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setRosterLoading(false);
-        }
-      }
-    }
-
-    loadRoster();
-
-    return () => controller.abort();
-  }, [selectedBatchId, today, reloadKey]);
-
-  const selectedBatch = batches.find(
-    (batch) => batch.id === selectedBatchId
-  );
 
   const searchTerm = keyword.trim().toLowerCase();
 
@@ -196,28 +117,12 @@ export default function TrainerBatchesPage() {
       )
   );
 
-  const learnerTerm =
-    learnerSearch.trim().toLowerCase();
-
-  const filteredRoster = roster.filter(
-    (assignment) =>
-      [
-        assignment.learner?.fullName,
-        assignment.learner?.learnerCode,
-      ].some((value) =>
-        String(value ?? '')
-          .toLowerCase()
-          .includes(learnerTerm)
-      )
-  );
-
   function refresh() {
     setReloadKey((previous) => previous + 1);
   }
 
-  function selectBatch(batchId) {
-    setLearnerSearch('');
-    setSelectedBatchId(batchId);
+  function openAttendance(batch) {
+    navigate('/trainer/attendance?batchId=' + encodeURIComponent(batch.id));
   }
 
   return (
@@ -229,7 +134,7 @@ export default function TrainerBatchesPage() {
           <Button
             variant="outlined"
             startIcon={<RefreshOutlined />}
-            disabled={loading || rosterLoading}
+            disabled={loading}
             onClick={refresh}
           >
             Refresh
@@ -278,18 +183,17 @@ export default function TrainerBatchesPage() {
             key={batch.id}
             sx={{
               border: 2,
-              borderColor:
-                selectedBatchId === batch.id
-                  ? 'primary.main'
-                  : 'divider',
+              borderColor: 'divider',
             }}
           >
             <CardContent>
               <Stack spacing={2}>
                 <Stack
                   direction="row"
-                  alignItems="flex-start"
-                  justifyContent="space-between"
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: 'flex-start',
+                    justifyContent: 'space-between', overflowWrap: 'anywhere',
+                    '& > :first-child': { minWidth: 0, flex: '1 1 180px' } }}
                   spacing={1}
                 >
                   <Box>
@@ -384,17 +288,18 @@ export default function TrainerBatchesPage() {
                   flexWrap="wrap"
                 >
                   <Button
-                    variant={
-                      selectedBatchId === batch.id
-                        ? 'contained'
-                        : 'outlined'
-                    }
+                    variant="contained"
                     startIcon={<GroupsOutlined />}
-                    onClick={() =>
-                      selectBatch(batch.id)
-                    }
+                    onClick={() => setRosterBatch(batch)}
                   >
                     View Learners
+                  </Button>
+
+                  <Button
+                    startIcon={<EventAvailableOutlined />}
+                    onClick={() => openAttendance(batch)}
+                  >
+                    Attendance
                   </Button>
 
                   <Button
@@ -412,7 +317,7 @@ export default function TrainerBatchesPage() {
         ))}
       </Box>
 
-      {!loading && !filteredBatches.length && (
+      {!loading && !error && !filteredBatches.length && (
         <Alert severity="info">
           {batches.length
             ? 'No batches match your search.'
@@ -420,144 +325,15 @@ export default function TrainerBatchesPage() {
         </Alert>
       )}
 
-      {selectedBatch && (
-        <Card>
-          <CardContent>
-            <Stack spacing={2}>
-              <Stack
-                direction={{
-                  xs: 'column',
-                  md: 'row',
-                }}
-                justifyContent="space-between"
-                alignItems={{
-                  xs: 'stretch',
-                  md: 'center',
-                }}
-                spacing={2}
-              >
-                <Box>
-                  <Typography variant="h6">
-                    {selectedBatch.batchName}
-                    {' — Learner Roster'}
-                  </Typography>
+      {import.meta.env.DEV && <TrainerChecks batches={batches} />}
 
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                  >
-                    {roster.length} learner assignment(s)
-                    {' • '}{today}
-                  </Typography>
-                </Box>
-
-                <Button
-                  variant="contained"
-                  startIcon={<EventAvailableOutlined />}
-                  onClick={() =>
-                    navigate('/trainer/attendance')
-                  }
-                >
-                  Attendance Management
-                </Button>
-              </Stack>
-
-              <TextField
-                label="Search Learners"
-                placeholder="Learner name or code"
-                value={learnerSearch}
-                fullWidth
-                onChange={(event) =>
-                  setLearnerSearch(
-                    event.target.value
-                  )
-                }
-              />
-
-              {rosterError && (
-                <Alert severity="error">
-                  {rosterError}
-                </Alert>
-              )}
-            </Stack>
-          </CardContent>
-
-          {rosterLoading && <LinearProgress />}
-
-          <TableContainer>
-            <Table sx={{ minWidth: 700 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Learner Code</TableCell>
-                  <TableCell>Learner Name</TableCell>
-                  <TableCell>Assigned From</TableCell>
-                  <TableCell>Assigned To</TableCell>
-                  <TableCell>Account Status</TableCell>
-                </TableRow>
-              </TableHead>
-
-              <TableBody>
-                {filteredRoster.map((assignment) => (
-                  <TableRow
-                    key={assignment.id}
-                    hover
-                  >
-                    <TableCell>
-                      {assignment.learner?.learnerCode}
-                    </TableCell>
-
-                    <TableCell>
-                      <Typography fontWeight={600}>
-                        {assignment.learner?.fullName}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell>
-                      {assignment.assignedFrom}
-                    </TableCell>
-
-                    <TableCell>
-                      {assignment.assignedTo ||
-                        'Open-ended'}
-                    </TableCell>
-
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        label={
-                          assignment.learner?.active
-                            ? 'Active'
-                            : 'Inactive'
-                        }
-                        color={
-                          assignment.learner?.active
-                            ? 'success'
-                            : 'default'
-                        }
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-
-                {!rosterLoading &&
-                  filteredRoster.length === 0 && (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        align="center"
-                        sx={{ py: 5 }}
-                      >
-                        {rosterError
-                          ? 'Learner roster could not be loaded.'
-                          : 'No learners found.'}
-                      </TableCell>
-                    </TableRow>
-                  )}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Card>
+      {rosterBatch && (
+        <TrainerRosterDialog
+          key={rosterBatch.id}
+          batch={rosterBatch}
+          onClose={() => setRosterBatch(null)}
+          onAttendance={() => openAttendance(rosterBatch)}
+        />
       )}
 
       {detailsBatch && (

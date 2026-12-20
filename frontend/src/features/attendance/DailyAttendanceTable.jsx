@@ -1,3 +1,4 @@
+import './dailyAttendanceLayout.css';
 import { useState } from 'react';
 
 import {
@@ -123,10 +124,12 @@ export default function DailyAttendanceTable({
   }
 
   return (
-    <Card>
+    <Card className="daily-roll">
       <CardContent>
         <Stack spacing={2}>
           <Stack
+            className="daily-tools"
+            useFlexGap
             direction={{ xs: 'column', md: 'row' }}
             spacing={2}
           >
@@ -173,8 +176,8 @@ export default function DailyAttendanceTable({
         </Stack>
       </CardContent>
 
-      <TableContainer>
-        <Table sx={{ minWidth: 1000 }}>
+      <TableContainer className="daily-list">
+        <Table aria-label="Daily attendance">
           <TableHead>
             <TableRow>
               <TableCell>Learner</TableCell>
@@ -196,7 +199,7 @@ export default function DailyAttendanceTable({
 
               return (
                 <TableRow key={learnerId} hover>
-                  <TableCell>
+                  <TableCell data-label="Learner">
                     <Typography fontWeight={600}>
                       {record.learner.fullName}
                     </Typography>
@@ -209,14 +212,14 @@ export default function DailyAttendanceTable({
                     </Typography>
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Current status">
                     <AttendanceStatusChip
                       status={record.status}
                       leaveFraction={record.leaveFraction}
                     />
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Mark attendance">
                     {editable ? (
                       <TextField
                         select
@@ -239,7 +242,7 @@ export default function DailyAttendanceTable({
                               `Attendance for ${record.learner.fullName}`,
                           },
                         }}
-                        sx={{ minWidth: 150 }}
+                        fullWidth
                       >
                         <MenuItem value="">
                           Not selected
@@ -269,7 +272,7 @@ export default function DailyAttendanceTable({
                     )}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Remarks">
                     {editable ? (
                       <TextField
                         size="small"
@@ -290,7 +293,7 @@ export default function DailyAttendanceTable({
                               `Remarks for ${record.learner.fullName}`,
                           },
                         }}
-                        sx={{ minWidth: 180 }}
+                        fullWidth
                       />
                     ) : (
                       <Typography
@@ -305,11 +308,11 @@ export default function DailyAttendanceTable({
                     )}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Marked by">
                     {record.markedByName || '—'}
                   </TableCell>
 
-                  <TableCell align="right">
+                  <TableCell data-label="Actions" align="right">
                     {canCorrect(record) && (
                       <Tooltip title="Correct attendance">
                         <IconButton

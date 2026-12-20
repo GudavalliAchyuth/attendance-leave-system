@@ -316,13 +316,7 @@ export default function AttendanceHistory({
               </Alert>
             )}
 
-            <Stack
-              direction={{
-                xs: 'column',
-                md: 'row',
-              }}
-              spacing={2}
-            >
+            <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
               <TextField
                 type="date"
                 label="From Date"
@@ -444,7 +438,7 @@ export default function AttendanceHistory({
           </Alert>
         )}
 
-        <TableContainer>
+        <TableContainer className="adaptive-list width-980">
           <Table sx={{ minWidth: 850 }}>
             <TableHead>
               <TableRow>
@@ -471,12 +465,12 @@ export default function AttendanceHistory({
                   }
                   hover
                 >
-                  <TableCell>
+                  <TableCell data-label="Date">
                     {record.attendanceDate}
                   </TableCell>
 
                   {mode !== 'own' && (
-                    <TableCell>
+                    <TableCell data-label="Learner">
                       <Typography fontWeight={600}>
                         {record.learner?.fullName}
                       </Typography>
@@ -490,26 +484,26 @@ export default function AttendanceHistory({
                     </TableCell>
                   )}
 
-                  <TableCell>
+                  <TableCell data-label="Batch">
                     {record.batch?.batchName || '—'}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Status">
                     <AttendanceStatusChip
                       status={record.status}
                       leaveFraction={record.leaveFraction}
                     />
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Leave Fraction">
                     {record.leaveFraction ?? 0}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Marked By">
                     {record.markedByName || '—'}
                   </TableCell>
 
-                  <TableCell
+                  <TableCell data-label="Remarks"
                     sx={{
                       maxWidth: 250,
                       overflowWrap: 'anywhere',

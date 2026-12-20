@@ -18,9 +18,10 @@ function details(row) {
   return 'Assigned to ' + row.assignments.map(a => a.batchCode).join(', ');
 }
 
-export default function AssignmentPicker({ kind, date, multiple, value, onChange }) {
+export default function AssignmentPicker({ kind, date, multiple, value, onChange, limit = MAX_SELECTION }) {
   const isBatch = kind === 'BATCH';
   const noun = { BATCH: 'batch', TRAINER: 'trainer', LEARNER: 'learner' }[kind];
+  const [expanded, setExpanded] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [status, setStatus] = useState(kind === 'TRAINER' ? 'ALL' : 'UNASSIGNED');
   const [page, setPage] = useState(0);
@@ -29,8 +30,11 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
   const [response, setResponse] = useState(null);
   const key = JSON.stringify([kind, date, keyword, status, page, size, retry]);
   const current = response?.key === key ? response : null;
-  const rows = current?.data?.content ?? [];
+  const matches = current?.data?.content ?? [];
+  const rows = matches.slice(0, size);
+  const requestSize = multiple && !isBatch && page === 0 ? MAX_SELECTION : size;
   const selected = new Set(value.map(item => item.id));
+  const remaining = matches.filter(row => !selected.has(row.id));
   const missing = rows.filter(row => !selected.has(row.id));
   const fullPage = rows.length > 0 && !missing.length;
 
@@ -41,7 +45,7 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
     const timer = setTimeout(async () => {
       try {
         const data = await searchOptions(kind, {
-          date, keyword: keyword.trim(), status, page, size,
+          date, keyword: keyword.trim(), status, page, size: requestSize,
         }, signal);
         if (!signal.aborted) setResponse({ key, data });
       } catch (error) {
@@ -52,7 +56,7 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
       clearTimeout(timer);
       controller.abort();
     };
-  }, [isBatch, kind, date, keyword, status, page, size, key]);
+  }, [isBatch, kind, date, keyword, status, page, requestSize, key]);
 
   function remove(id) {
     onChange(value.filter(item => item.id !== id));
@@ -61,14 +65,14 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
   function toggle(row) {
     if (!multiple) return onChange([row]);
     if (selected.has(row.id)) return remove(row.id);
-    if (value.length < MAX_SELECTION) onChange([...value, row]);
+    if (value.length < limit) onChange([...value, row]);
   }
 
   function togglePage() {
     if (fullPage) {
       const ids = new Set(rows.map(row => row.id));
       onChange(value.filter(item => !ids.has(item.id)));
-    } else if (value.length + missing.length <= MAX_SELECTION) {
+    } else if (value.length + missing.length <= limit) {
       onChange([...value, ...missing]);
     }
   }
@@ -78,16 +82,20 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="center" justifyContent="space-between">
         <Typography variant="subtitle1" fontWeight={600}>
-          {multiple ? `Select ${isBatch ? 'batches' : 'learners'} · ${value.length}/50`
+          {multiple ? `Select ${isBatch ? 'batches' : noun + 's'} · ${value.length}/${limit}`
             : `Choose one ${noun}`}
         </Typography>
         {value.length > 0 && <Button size="small" onClick={() => onChange([])}>Clear selection</Button>}
       </Stack>
       {value.length > 0 && (
-        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', maxHeight: 112, overflow: 'auto' }}>
-          {value.map(row => (
-            <Chip key={row.id} size="small" label={label(row)} onDelete={() => remove(row.id)} />
+        <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', overflowWrap: 'anywhere' }}>
+          {value.slice(0, expanded ? value.length : 4).map(row => (
+            <Chip sx={{ maxWidth: '100%' }} key={row.id} size="small" label={label(row)} onDelete={() => remove(row.id)} />
           ))}
+          {value.length > 4 && (
+            <Chip size="small" onClick={() => setExpanded(!expanded)}
+              label={expanded ? 'Show fewer' : '+' + (value.length - 4) + ' more'} />
+          )}
         </Box>
       )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
@@ -119,8 +127,14 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
           <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
             {multiple && rows.length > 0 && (
               <Button size="small" sx={{ ml: 1 }} onClick={togglePage}
-                disabled={!fullPage && value.length + missing.length > MAX_SELECTION}>
+                disabled={!fullPage && value.length + missing.length > limit}>
                 {fullPage ? 'Deselect this page' : 'Select this page'}
+              </Button>
+            )}
+            {multiple && matches.length > rows.length && matches.length === current.data.totalElements && (
+              <Button size="small" onClick={() => onChange([...value, ...remaining])}
+                disabled={!remaining.length || value.length + remaining.length > limit}>
+                Select all {matches.length} matches
               </Button>
             )}
             {!rows.length && (
@@ -134,9 +148,9 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
               {rows.map(row => {
                 const checked = selected.has(row.id);
                 return (
-                  <ListItemButton key={row.id} selected={checked} onClick={() => toggle(row)}
+                  <ListItemButton dense key={row.id} selected={checked} onClick={() => toggle(row)}
                     role={multiple ? 'checkbox' : 'radio'} aria-checked={checked}
-                    disabled={multiple && !checked && value.length >= MAX_SELECTION}>
+                    disabled={multiple && !checked && value.length >= limit}>
                     <Indicator checked={checked} tabIndex={-1} disableRipple
                       aria-hidden="true" sx={{ pointerEvents: 'none', pl: 0 }} />
                     <ListItemText primary={label(row)} secondary={details(row)}
@@ -145,8 +159,10 @@ export default function AssignmentPicker({ kind, date, multiple, value, onChange
                 );
               })}
             </List>
-            <TablePagination component="div" count={current.data.totalElements}
-              page={page} rowsPerPage={size} rowsPerPageOptions={[5, 10, 20]}
+            <TablePagination component="div"
+              sx={{ '& .MuiTablePagination-toolbar': { flexWrap: 'wrap', justifyContent: 'center', pl: 0 },
+                '& .MuiTablePagination-actions': { ml: 0 } }} count={current.data.totalElements}
+              page={page} rowsPerPage={size} rowsPerPageOptions={[5, 10, 20, 50]}
               labelRowsPerPage="Rows" onPageChange={(_, next) => setPage(next)}
               onRowsPerPageChange={event => {
                 setSize(Number(event.target.value));

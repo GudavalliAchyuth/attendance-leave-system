@@ -38,6 +38,28 @@ public class LeaveController {
                 leaveService.applyLeave(request));
     }
 
+    @PostMapping(value = "/with-document", consumes = "multipart/form-data")
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('LEARNER')")
+    public ApiResponse<LeaveResponse> upload(
+            @Valid @RequestPart("application") CreateLeaveRequest request,
+            @RequestPart("document") org.springframework.web.multipart.MultipartFile file) {
+        return ApiResponse.success("Leave application submitted successfully",
+                leaveService.applyWithDocument(request, file));
+    }
+
+    @GetMapping("/{leaveId}/document")
+    @PreAuthorize("hasAnyRole('ADMIN','TRAINER','LEARNER')")
+    public org.springframework.http.ResponseEntity<byte[]> download(@PathVariable Long leaveId) {
+        var file = leaveService.readDocument(leaveId);
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=leave-" + leaveId + "." + file.extension())
+                .header("Cache-Control", "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM)
+                .body(file.bytes());
+    }
+
     @GetMapping("/me")
     @PreAuthorize("hasRole('LEARNER')")
     public ApiResponse<PageResponse<LeaveResponse>>
@@ -70,6 +92,8 @@ public class LeaveController {
 
             @RequestParam(required = false)
             Long learnerId,
+            @RequestParam(defaultValue = "") String batch,
+            @RequestParam(defaultValue = "") String learner,
 
             @RequestParam(defaultValue = "0")
             int page,
@@ -86,7 +110,7 @@ public class LeaveController {
                                 status,
                                 learnerId,
                                 page,
-                                size)));
+                                size, batch, learner)));
     }
 
     @GetMapping("/{leaveId}")

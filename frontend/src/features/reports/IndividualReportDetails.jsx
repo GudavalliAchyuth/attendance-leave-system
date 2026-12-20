@@ -1,3 +1,4 @@
+import './individualLayout.css';
 import {
   Box,
   Card,
@@ -16,6 +17,8 @@ import {
   AccessTimeOutlined,
   EventBusyOutlined,
 } from '@mui/icons-material';
+
+import ReportLeaveHistory from './ReportLeaveHistory';
 
 import KpiCard from '@/components/common/KpiCard';
 
@@ -155,12 +158,11 @@ export default function IndividualReportDetails({
                 </Typography>
               </Box>
 
-              <Box>
+              <Box sx={{ display: 'grid', justifyItems: 'start', gap: 0.75 }}>
                 <Typography
                   variant="caption"
                   color="text.secondary"
                   display="block"
-                  sx={{ mb: 0.5 }}
                 >
                   Account Status
                 </Typography>
@@ -215,6 +217,12 @@ export default function IndividualReportDetails({
           </Box>
         </Stack>
       )}
+
+      <ReportLeaveHistory
+        key={JSON.stringify([learner?.id, report.fromDate, report.toDate])}
+        rows={report.leaveHistory}
+        loading={loading}
+      />
 
       <LearnerReportTable
         title="Batch-wise Attendance Breakdown"

@@ -21,6 +21,15 @@ export const assignmentService = {
     return unwrapResponse(response);
   },
 
+  async getCurrentTrainerRoster(batchId, config = {}) {
+    const response = await apiClient.get(
+      `/assignments/batches/${batchId}/trainer-roster`, config
+    );
+    return unwrapResponse(response).map(({ assignment, email, phone }) => ({
+      ...assignment, email, phone,
+    }));
+  },
+
   async getBatchLearners(
     batchId,
     date,

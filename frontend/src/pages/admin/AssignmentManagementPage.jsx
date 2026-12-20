@@ -43,6 +43,8 @@ import dayjs from 'dayjs';
 
 import PageHeader from '@/components/common/PageHeader';
 
+import BatchRosterDialog from '@/features/assignments/bulk/BatchRosterDialog';
+import './roster.css';
 import BulkAssignmentDialog from '@/features/assignments/bulk/BulkAssignmentDialog';
 import AssignmentFormDialog
   from '@/features/assignments/AssignmentFormDialog';
@@ -147,7 +149,7 @@ function AssignmentHistoryDialog({
           </Box>
         ) : (
           <>
-            <TableContainer>
+            <TableContainer className="adaptive-list width-760">
               <Table sx={{ minWidth: 600 }}>
                 <TableHead>
                   <TableRow>
@@ -162,19 +164,19 @@ function AssignmentHistoryDialog({
                 <TableBody>
                   {records.map((record) => (
                     <TableRow key={record.id}>
-                      <TableCell>
+                      <TableCell data-label="Batch">
                         {record.batch?.batchName}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="From">
                         {record.assignedFrom}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="To">
                         {record.assignedTo || 'Open-ended'}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="Status">
                         <Chip
                           size="small"
                           label={
@@ -193,7 +195,7 @@ function AssignmentHistoryDialog({
                         />
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="Assigned by">
                         {record.assignedByName || '—'}
                       </TableCell>
                     </TableRow>
@@ -256,6 +258,7 @@ export default function AssignmentManagementPage() {
 
   const [keyword, setKeyword] = useState('');
 
+  const [target, setTarget] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [form, setForm] = useState(null);
   const [history, setHistory] = useState(null);
@@ -386,14 +389,14 @@ export default function AssignmentManagementPage() {
   });
 
   return (
-    <Stack spacing={3}>
+    <Stack className="academy-rosters" spacing={3}>
       <PageHeader
         title="Assignment Management"
-        description="Manage learner and trainer assignments across training batches."
+        description="Select a batch to manage its roster or use bulk assignment across batches."
         actions={
           <>
             <Button
-              variant="contained"
+              variant="outlined"
               startIcon={<AddOutlined />}
               onClick={() => setBulkOpen(true)}
             >
@@ -418,10 +421,13 @@ export default function AssignmentManagementPage() {
       <Card>
         <CardContent>
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
+            className="filter-controls"
+            direction="row"
             spacing={2}
+            useFlexGap
           >
             <Autocomplete
+              sx={{ minWidth: 0 }}
               fullWidth
               options={batches}
               value={selectedBatch}
@@ -457,8 +463,14 @@ export default function AssignmentManagementPage() {
               slotProps={{
                 inputLabel: { shrink: true },
               }}
-              sx={{ minWidth: 200 }}
+              sx={{ minWidth: 180 }}
             />
+            {selectedBatch?.status === 'ACTIVE' && (
+              <Button variant="contained" onClick={() => setTarget(selectedBatch)}
+                sx={{ whiteSpace: 'nowrap', flexShrink: 0, px: 2, minHeight: 44 }}>
+                Manage assignments
+              </Button>
+            )}
           </Stack>
         </CardContent>
       </Card>
@@ -549,10 +561,7 @@ export default function AssignmentManagementPage() {
             </Tabs>
 
             <CardContent>
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={2}
-              >
+              <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
                 <TextField
                   fullWidth
                   label={`Search ${roleName.toLowerCase()}s`}
@@ -563,7 +572,7 @@ export default function AssignmentManagementPage() {
                 />
 
                 <Button
-                  variant="contained"
+                  variant="outlined"
                   startIcon={<AddOutlined />}
                   disabled={selectedBatch.status !== 'ACTIVE'}
                   onClick={() =>
@@ -585,8 +594,8 @@ export default function AssignmentManagementPage() {
                 <CircularProgress size={28} />
               </Box>
             ) : (
-              <TableContainer>
-                <Table sx={{ minWidth: 800 }}>
+              <TableContainer className="roster-wrap">
+                <Table className="roster-list">
                   <TableHead>
                     <TableRow>
                       <TableCell>{roleName}</TableCell>
@@ -614,28 +623,28 @@ export default function AssignmentManagementPage() {
                         );
 
                       return (
-                        <TableRow key={record.id} hover>
-                          <TableCell>
+                        <TableRow className="roster-entry" key={record.id} hover>
+                          <TableCell data-field="Name">
                             <Typography fontWeight={600}>
                               {person?.fullName}
                             </Typography>
                           </TableCell>
 
-                          <TableCell>
+                          <TableCell data-field="Code">
                             {isLearner
                               ? person?.learnerCode
                               : person?.trainerCode}
                           </TableCell>
 
-                          <TableCell>
+                          <TableCell data-field="From">
                             {record.assignedFrom}
                           </TableCell>
 
-                          <TableCell>
+                          <TableCell data-field="To">
                             {record.assignedTo || 'Open-ended'}
                           </TableCell>
 
-                          <TableCell>
+                          <TableCell data-field="Assigned by">
                             {record.assignedByName || '—'}
                           </TableCell>
 
@@ -718,6 +727,17 @@ export default function AssignmentManagementPage() {
             )}
           </Card>
         </>
+      )}
+
+      {target && (
+        <BatchRosterDialog batch={target} date={date} onClose={() => setTarget(null)}
+          onSaved={(payload, message) => {
+            setTarget(null);
+            setDate(payload.assignedFrom);
+            setRole(payload.learnerIds.length ? 'LEARNER' : 'TRAINER');
+            setKeyword('');
+            handleSaved(message);
+          }} />
       )}
 
       <BulkAssignmentDialog

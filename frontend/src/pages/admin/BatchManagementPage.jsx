@@ -2,24 +2,18 @@ import { useEffect, useState } from 'react';
 
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
   Chip,
-  CircularProgress,
   IconButton,
   InputAdornment,
   LinearProgress,
   MenuItem,
   Snackbar,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
   TablePagination,
-  TableRow,
   TextField,
   Tooltip,
   Typography,
@@ -40,6 +34,8 @@ import { useNavigate } from 'react-router-dom';
 import PageHeader from '@/components/common/PageHeader';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 
+import BatchRosterDialog from '@/features/assignments/bulk/BatchRosterDialog';
+import './roster.css';
 import BulkBatchDialog from '@/features/batches/BulkBatchDialog';
 import BatchFormDialog from '@/features/batches/BatchFormDialog';
 import BatchDetailsDialog from '@/features/batches/BatchDetailsDialog';
@@ -93,6 +89,7 @@ export default function BatchManagementPage() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [target, setTarget] = useState(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [form, setForm] = useState(null);
   const [details, setDetails] = useState(null);
@@ -264,10 +261,10 @@ export default function BatchManagementPage() {
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack className="academy-rosters" spacing={3}>
       <PageHeader
         title="Batch Management"
-        description="Create batches, configure schedules and manage training operations."
+        description="Manage schedules and assign learners and trainers."
         actions={
           <>
             <Button
@@ -314,13 +311,7 @@ export default function BatchManagementPage() {
 
       <Card>
         <CardContent>
-          <Stack
-            direction={{
-              xs: 'column',
-              sm: 'row',
-            }}
-            spacing={2}
-          >
+          <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
             <TextField
               label="Search Batches"
               placeholder="Batch name, code or course"
@@ -386,261 +377,140 @@ export default function BatchManagementPage() {
 
         {loading && <LinearProgress />}
 
-        <TableContainer>
-          <Table sx={{ minWidth: 1100 }}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Batch</TableCell>
-                <TableCell>Schedule</TableCell>
-                <TableCell>Working Days</TableCell>
-                <TableCell align="center">
-                  Learners
-                </TableCell>
-                <TableCell align="center">
-                  Trainers
-                </TableCell>
-                <TableCell>Status</TableCell>
-                <TableCell align="right">
-                  Actions
-                </TableCell>
-              </TableRow>
-            </TableHead>
-
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    align="center"
-                    sx={{ py: 6 }}
-                  >
-                    <CircularProgress size={28} />
-
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      sx={{ mt: 2 }}
+        <Box className="batch-directory" aria-busy={loading}>
+          {!loading && !batches.length && (
+            <Typography textAlign="center" sx={{ py: 5 }}>
+              {error ? 'Batches could not be loaded.' : 'No batches found.'}
+            </Typography>
+          )}
+          {!loading && batches.map(batch => (
+            <Box component="article" key={batch.id} className="batch-line"
+              sx={{ borderTop: 1, borderColor: 'divider', p: 2.5 }}>
+              <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography variant="overline" color="text.secondary">{batch.batchCode}</Typography>
+                  <Chip label={batch.status} size="small" variant="outlined"
+                    color={STATUS_COLORS[batch.status] || 'default'} />
+                </Stack>
+                <Typography variant="subtitle1" fontWeight={700}>{batch.batchName}</Typography>
+                <Typography variant="body2" color="text.secondary">{batch.courseName}</Typography>
+              </Box>
+              <Box>
+                <Typography variant="body2" fontWeight={600}>
+                  {batch.startDate} – {batch.endDate || 'Open-ended'}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  {batch.workingDays?.length === 7 ? 'Every day' :
+                    DAY_NAMES.filter((_, i) => batch.workingDays?.includes(i + 1)).join(' · ') || 'No working days'}
+                </Typography>
+                <Button size="small" sx={{ mt: 0.5, px: 0 }} onClick={() =>
+                  navigate('/admin/assignments?batchId=' + batch.id)}>
+                  {batch.activeLearnerCount ?? 0} learners · {batch.activeTrainerCount ?? 0} trainers
+                </Button>
+              </Box>
+              <Box className="batch-tools">
+                {batch.status === 'ACTIVE' && (
+                  <Button variant="contained" size="small" onClick={() => setTarget(batch)}>
+                    Manage assignments
+                  </Button>
+                )}
+                <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
+                  <Tooltip title="View batch details">
+                    <IconButton
+                      size="small"
+                      aria-label="View batch details"
+                      onClick={() =>
+                        setDetails(batch)
+                      }
                     >
-                      Loading batches...
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : batches.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    align="center"
-                    sx={{ py: 6 }}
-                  >
-                    <Typography color="text.secondary">
-                      {error
-                        ? 'Batches could not be loaded.'
-                        : 'No batches found.'}
-                    </Typography>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                batches.map((batch) => (
-                  <TableRow
-                    key={batch.id}
-                    hover
-                  >
-                    <TableCell>
-                      <Typography
-                        variant="body2"
-                        fontWeight={600}
-                      >
-                        {batch.batchName}
-                      </Typography>
-
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        display="block"
-                      >
-                        {batch.batchCode}
-                      </Typography>
-
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                      >
-                        {batch.courseName}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell>
-                      <Typography variant="body2">
-                        {batch.startDate}
-                      </Typography>
-
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                      >
-                        to {batch.endDate}
-                      </Typography>
-                    </TableCell>
-
-                    <TableCell>
-                      <Stack
-                        direction="row"
-                        spacing={0.5}
-                        useFlexGap
-                        flexWrap="wrap"
-                        sx={{ maxWidth: 200 }}
-                      >
-                        {DAY_NAMES.map((day, index) => (
-                          <Chip
-                            key={day}
-                            label={day}
-                            size="small"
-                            color={
-                              batch.workingDays?.includes(
-                                index + 1
-                              )
-                                ? 'primary'
-                                : 'default'
-                            }
-                            variant={
-                              batch.workingDays?.includes(
-                                index + 1
-                              )
-                                ? 'filled'
-                                : 'outlined'
-                            }
-                            sx={{ fontSize: '0.7rem' }}
-                          />
-                        ))}
-                      </Stack>
-                    </TableCell>
-
-                    <TableCell align="center">
-                      {batch.activeLearnerCount ?? 0}
-                    </TableCell>
-
-                    <TableCell align="center">
-                      {batch.activeTrainerCount ?? 0}
-                    </TableCell>
-
-                    <TableCell>
-                      <Chip
-                        label={batch.status}
-                        color={
-                          STATUS_COLORS[batch.status]
-                          || 'default'
-                        }
-                        size="small"
-                        variant="outlined"
+                      <VisibilityOutlined
+                        fontSize="small"
                       />
-                    </TableCell>
+                    </IconButton>
+                  </Tooltip>
 
-                    <TableCell align="right">
-                      <Stack
-                        direction="row"
-                        spacing={0.5}
-                        justifyContent="flex-end"
-                        alignItems="center"
-                      >
-                        <Tooltip title="View batch details">
-                          <IconButton
-                            size="small"
-                            aria-label="View batch details"
-                            onClick={() =>
-                              setDetails(batch)
-                            }
-                          >
-                            <VisibilityOutlined
+                  <Tooltip title="Edit batch">
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      aria-label="Edit batch"
+                      onClick={() =>
+                        setForm({ batch })
+                      }
+                    >
+                      <EditOutlined fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+
+                  <Tooltip title="View roster and assignment history">
+                    <IconButton
+                      size="small"
+                      color="primary"
+                      aria-label="View roster and assignment history"
+                      onClick={() =>
+                        navigate(
+                          `/admin/assignments?batchId=${batch.id}`
+                        )
+                      }
+                    >
+                      <GroupsOutlined
+                        fontSize="small"
+                      />
+                    </IconButton>
+                  </Tooltip>
+
+                  {getAvailableStatuses(
+                    batch.status
+                  ).length > 0 && (
+                    <TextField
+                      select
+                      size="small"
+                      value=""
+                      onChange={(event) =>
+                        openStatusDialog(
+                          batch,
+                          event.target.value
+                        )
+                      }
+                      slotProps={{
+                        select: {
+                          displayEmpty: true,
+                          renderValue: () => (
+                            <SwapHorizOutlined
                               fontSize="small"
                             />
-                          </IconButton>
-                        </Tooltip>
-
-                        <Tooltip title="Edit batch">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            aria-label="Edit batch"
-                            onClick={() =>
-                              setForm({ batch })
-                            }
-                          >
-                            <EditOutlined fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-
-                        <Tooltip title="Manage assignments">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            aria-label="Manage assignments"
-                            onClick={() =>
-                              navigate(
-                                `/admin/assignments?batchId=${batch.id}`
-                              )
-                            }
-                          >
-                            <GroupsOutlined
-                              fontSize="small"
-                            />
-                          </IconButton>
-                        </Tooltip>
-
-                        {getAvailableStatuses(
-                          batch.status
-                        ).length > 0 && (
-                          <TextField
-                            select
-                            size="small"
-                            value=""
-                            onChange={(event) =>
-                              openStatusDialog(
-                                batch,
-                                event.target.value
-                              )
-                            }
-                            slotProps={{
-                              select: {
-                                displayEmpty: true,
-                                renderValue: () => (
-                                  <SwapHorizOutlined
-                                    fontSize="small"
-                                  />
-                                ),
-                              },
-                              htmlInput: {
-                                'aria-label':
-                                  'Change batch status',
-                              },
-                            }}
-                            sx={{
-                              minWidth: 65,
-                            }}
-                          >
-                            {getAvailableStatuses(
-                              batch.status
-                            ).map((status) => (
-                              <MenuItem
-                                key={status}
-                                value={status}
-                              >
-                                {status === 'ACTIVE'
-                                  ? 'Activate'
-                                  : status === 'INACTIVE'
-                                    ? 'Deactivate'
-                                    : 'Mark completed'}
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                        )}
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </TableContainer>
+                          ),
+                        },
+                        htmlInput: {
+                          'aria-label':
+                            'Change batch status',
+                        },
+                      }}
+                      sx={{
+                        minWidth: 65,
+                      }}
+                    >
+                      {getAvailableStatuses(
+                        batch.status
+                      ).map((status) => (
+                        <MenuItem
+                          key={status}
+                          value={status}
+                        >
+                          {status === 'ACTIVE'
+                            ? 'Activate'
+                            : status === 'INACTIVE'
+                              ? 'Deactivate'
+                              : 'Mark completed'}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                </Stack>
+              </Box>
+            </Box>
+          ))}
+        </Box>
 
         <TablePagination
           component="div"
@@ -659,6 +529,14 @@ export default function BatchManagementPage() {
           }}
         />
       </Card>
+
+      {target && (
+        <BatchRosterDialog batch={target} onClose={() => setTarget(null)}
+          onSaved={(_, message) => {
+            setTarget(null);
+            handleSaved(message);
+          }} />
+      )}
 
       {bulkOpen && (
         <BulkBatchDialog

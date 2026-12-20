@@ -74,7 +74,7 @@ export default function LeaveApplicationsTable({
         </Alert>
       )}
 
-      <TableContainer>
+      <TableContainer className="adaptive-list width-1180">
         <Table
           sx={{
             minWidth: isLearner ? 850 : 1050,
@@ -122,7 +122,7 @@ export default function LeaveApplicationsTable({
                   hover
                 >
                   {!isLearner && (
-                    <TableCell>
+                    <TableCell data-label="Learner">
                       <Typography fontWeight={600}>
                         {application.learner?.fullName}
                       </Typography>
@@ -136,38 +136,38 @@ export default function LeaveApplicationsTable({
                     </TableCell>
                   )}
 
-                  <TableCell>
+                  <TableCell data-label="Leave Type">
                     {application.leaveType === 'HALF_DAY'
                       ? 'Half-day'
                       : 'Full-day'}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="From Date">
                     {application.fromDate}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="To Date">
                     {application.toDate}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Leave Days">
                     {application.requestedLeaveDays ?? '—'}
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Status">
                     <LeaveStatusChip
                       status={application.status}
                     />
                   </TableCell>
 
-                  <TableCell>
+                  <TableCell data-label="Submitted At">
                     {application.submittedAt
                       ? dayjs(application.submittedAt)
                           .format('DD MMM YYYY, HH:mm')
                       : '—'}
                   </TableCell>
 
-                  <TableCell align="right">
+                  <TableCell data-label="Actions" align="right">
                     <Stack
                       direction="row"
                       spacing={0.5}

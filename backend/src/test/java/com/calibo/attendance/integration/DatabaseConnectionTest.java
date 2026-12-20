@@ -56,14 +56,16 @@ class DatabaseConnectionTest {
     }
 
     @Test
-    void shouldHaveAllFifteenMappedEntities() {
+    void shouldHaveAllSixteenMappedEntitiesIncludingLeaveDocument() {
 
         int entityCount = entityManager
                 .getMetamodel()
                 .getEntities()
                 .size();
 
-        assertEquals(15, entityCount);
+        assertEquals(16, entityCount);
+        assertNotNull(entityManager.getMetamodel().entity(
+                com.calibo.attendance.leave.entity.LeaveDocument.class));
     }
 
     @Test

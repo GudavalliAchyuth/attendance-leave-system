@@ -11,18 +11,17 @@ export default function PageHeader({
 }) {
   return (
     <Stack
-      direction={{
-        xs: 'column',
-        sm: 'row',
-      }}
-      justifyContent="space-between"
-      alignItems={{
-        xs: 'stretch',
-        sm: 'center',
-      }}
+      className="page-heading"
+      direction="row"
       spacing={2}
+      useFlexGap
+      sx={{
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+      }}
     >
-      <Box sx={{ minWidth: 0 }}>
+      <Box sx={{ minWidth: 0, flex: '1 1 22rem' }}>
         <Typography
           component="h1"
           variant="h4"
@@ -50,7 +49,7 @@ export default function PageHeader({
           spacing={1}
           useFlexGap
           flexWrap="wrap"
-          alignItems="center"
+          sx={{ alignItems: 'center', minWidth: 0, maxWidth: '100%' }}
         >
           {actions}
         </Stack>

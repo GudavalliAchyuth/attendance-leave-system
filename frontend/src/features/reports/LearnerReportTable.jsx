@@ -96,7 +96,7 @@ export default function LearnerReportTable({
   const columnCount = showLearner ? 16 : 14;
 
   return (
-    <Card>
+    <Card className={showLearner ? undefined : 'individual-grid individual-breakdown'}>
       <CardContent>
         <Stack spacing={0.5}>
           <Typography
@@ -118,6 +118,7 @@ export default function LearnerReportTable({
       {loading && <LinearProgress />}
 
       <TableContainer
+        className={showLearner ? 'adaptive-list width-1780' : undefined}
         sx={{
           maxHeight: 650,
           overflowX: 'auto',
@@ -208,7 +209,7 @@ export default function LearnerReportTable({
                 }
                 hover
               >
-                <TableCell>
+                <TableCell data-label="No.">
                   {(paginated
                     ? page * pageSize
                     : 0) + index + 1}
@@ -216,12 +217,12 @@ export default function LearnerReportTable({
 
                 {showLearner && (
                   <>
-                    <TableCell>
+                    <TableCell data-label="Learner Code">
                       {record.learner?.learnerCode ||
                         '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Learner Name">
                       <Typography
                         variant="body2"
                         fontWeight={600}
@@ -233,7 +234,7 @@ export default function LearnerReportTable({
                   </>
                 )}
 
-                <TableCell>
+                <TableCell data-label="Batch">
                   <Typography variant="body2">
                     {record.batch?.batchName ||
                       'All Batches'}
@@ -247,60 +248,60 @@ export default function LearnerReportTable({
                   </Typography>
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Working Days" align="right">
                   {record.workingDays ?? '—'}
                 </TableCell>
 
-                <TableCell
+                <TableCell data-label="Present"
                   align="right"
                   sx={{ color: 'success.main' }}
                 >
                   {record.presentDays ?? '—'}
                 </TableCell>
 
-                <TableCell
+                <TableCell data-label="Absent"
                   align="right"
                   sx={{ color: 'error.main' }}
                 >
                   {record.absentDays ?? '—'}
                 </TableCell>
 
-                <TableCell
+                <TableCell data-label="Late"
                   align="right"
                   sx={{ color: 'warning.main' }}
                 >
                   {record.lateDays ?? '—'}
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Pending" align="right">
                   {record.pendingDays ?? '—'}
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Full-day Leave" align="right">
                   {record.fullDayLeaveDays ?? '—'}
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Half-day Leave" align="right">
                   {record.halfDayLeaveDays ?? '—'}
                 </TableCell>
 
-                <TableCell
+                <TableCell data-label="Approved Leave"
                   align="right"
                   sx={{ color: 'info.main' }}
                 >
                   {record.approvedLeaveDays ?? '—'}
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Eligible Days" align="right">
                   {record.eligibleAttendanceDays ??
                     '—'}
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Attended Days" align="right">
                   {record.attendedDays ?? '—'}
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Attendance %">
                   <AttendancePercentage
                     value={
                       record.attendancePercentage
@@ -308,7 +309,7 @@ export default function LearnerReportTable({
                   />
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Calculation Status">
                   <Tooltip
                     title={
                       record.calculationComplete

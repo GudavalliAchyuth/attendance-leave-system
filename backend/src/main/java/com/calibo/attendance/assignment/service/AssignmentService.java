@@ -263,6 +263,22 @@ public class AssignmentService {
                 .toList();
     }
 
+    public record RosterEntry(LearnerAssignmentResponse assignment, String email, String phone) {}
+
+    public List<RosterEntry> currentTrainerRoster(Long batchId) {
+        authorizationService.requireTrainer();
+        authorizationService.requirePermission(Permission.ASSIGNMENT_READ);
+        LocalDate day = today();
+        resourceAuthorizationService.requireBatchReadAccess(batchId, day);
+        return learnerBatchRepository.findActiveRosterOnDate(batchId, day).stream()
+                .map(row -> {
+                    User user = row.getLearner().getUser();
+                    return new RosterEntry(assignmentMapper.toLearnerResponse(row, day),
+                            user.isActive() ? user.getEmail() : null,
+                            user.isActive() ? user.getPhone() : null);
+                }).toList();
+    }
+
     public List<TrainerAssignmentResponse> getBatchTrainers(
             Long batchId,
             LocalDate date) {

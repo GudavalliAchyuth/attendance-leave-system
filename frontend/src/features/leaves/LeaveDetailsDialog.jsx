@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import leaveService from '@/services/leaveService';
 import {
+  Alert,
   Box,
   Button,
   Dialog,
@@ -49,7 +52,21 @@ export default function LeaveDetailsDialog({
   application,
   onClose,
 }) {
+  const [downloading, setDownloading] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (!application) return null;
+
+  async function download() {
+    setDownloading(true);
+    setFailed(false);
+    try {
+      await leaveService.downloadDocument(application.id);
+    } catch {
+      setFailed(true);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   const approval = application.approval;
 
@@ -91,12 +108,21 @@ export default function LeaveDetailsDialog({
 
       <DialogContent dividers>
         <Stack spacing={3}>
+          {application.supportingDocumentAvailable && (
+            <Button variant="outlined" onClick={download} disabled={downloading}>
+              {downloading ? 'Downloading…' : 'Download supporting document'}
+            </Button>
+          )}
+          {failed && <Alert severity="error">Document unavailable or access denied.</Alert>}
           <Stack
             direction="row"
+            useFlexGap
+            flexWrap="wrap"
+            gap={1.5}
             justifyContent="space-between"
             alignItems="center"
           >
-            <Typography variant="h6">
+            <Typography variant="h6" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               Application #{application.id}
             </Typography>
 

@@ -546,7 +546,7 @@ export default function LearnerDashboard() {
           </Stack>
         </CardContent>
 
-        <TableContainer>
+        <TableContainer className="adaptive-list width-760">
           <Table sx={{ minWidth: 600 }}>
             <TableHead>
               <TableRow>
@@ -567,22 +567,22 @@ export default function LearnerDashboard() {
                     }
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label="Date">
                       {record.attendanceDate}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Batch">
                       {record.batch?.batchName}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Status">
                       <AttendanceStatusChip
                         status={record.status}
                         leaveFraction={record.leaveFraction}
                       />
                     </TableCell>
 
-                    <TableCell
+                    <TableCell data-label="Remarks"
                       sx={{
                         maxWidth: 300,
                         overflowWrap: 'anywhere',
@@ -635,7 +635,7 @@ export default function LearnerDashboard() {
           </Stack>
         </CardContent>
 
-        <TableContainer>
+        <TableContainer className="adaptive-list width-760">
           <Table sx={{ minWidth: 600 }}>
             <TableHead>
               <TableRow>
@@ -654,25 +654,25 @@ export default function LearnerDashboard() {
                     key={application.id}
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label="Leave Type">
                       {application.leaveType === 'HALF_DAY'
                         ? 'Half-day'
                         : 'Full-day'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="From">
                       {application.fromDate}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="To">
                       {application.toDate}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Days">
                       {application.requestedLeaveDays}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Status">
                       <LeaveStatusChip
                         status={application.status}
                       />

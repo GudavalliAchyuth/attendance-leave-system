@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { Tabs, Tab } from '@mui/material';
 
@@ -95,6 +96,8 @@ async function loadAvailableBatches(role, signal) {
 export default function AttendanceManagementPage() {
   const { user } = useAuth();
   const role = user?.role;
+  const [params, setParams] = useSearchParams();
+  const requestedId = role === 'TRAINER' ? params.get('batchId') : null;
   const [activeTab, setActiveTab] = useState(0);
 
   const today = dayjs().format('YYYY-MM-DD');
@@ -152,8 +155,13 @@ export default function AttendanceManagementPage() {
         if (controller.signal.aborted) return;
 
         setBatches(result ?? []);
+        const requested = result?.find((item) => String(item.id) === requestedId);
+        if (requestedId && !requested) {
+          setBatchError('This batch is unavailable for your account today. Choose an assigned batch.');
+        }
 
         setBatchId((previous) => {
+          if (requestedId) return requested?.id ?? null;
           if (
             result?.some(
               (batch) => batch.id === previous
@@ -182,7 +190,7 @@ export default function AttendanceManagementPage() {
     loadBatches();
 
     return () => controller.abort();
-  }, [role, reloadKey]);
+  }, [role, reloadKey, requestedId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -280,6 +288,12 @@ export default function AttendanceManagementPage() {
     setDrafts({});
     setOverview(null);
     setBatchId(batch?.id ?? null);
+    if (requestedId) {
+      const next = new URLSearchParams(params);
+      if (batch) next.set('batchId', String(batch.id));
+      else next.delete('batchId');
+      setParams(next, { replace: true });
+    }
   }
 
   function changeDate(value) {
@@ -463,13 +477,20 @@ export default function AttendanceManagementPage() {
       <Card>
         <CardContent>
           <Stack
-            direction={{
-              xs: 'column',
-              sm: 'row',
-            }}
+            useFlexGap
             spacing={2}
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: {
+                xs: 'minmax(0, 1fr)',
+                sm: 'minmax(0, 1fr) auto',
+                lg: 'minmax(0, 1fr) minmax(200px, 240px) auto',
+              },
+              alignItems: 'start',
+            }}
           >
             <Autocomplete
+              sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', lg: 'auto' } }}
               fullWidth
               options={batches}
               value={selectedBatch}
@@ -488,6 +509,10 @@ export default function AttendanceManagementPage() {
                 <TextField
                   {...params}
                   label="Select Batch"
+                  helperText={selectedBatch
+                    ? `${selectedBatch.batchCode} · ${selectedBatch.batchName}`
+                    : undefined}
+                  sx={{ '& .MuiFormHelperText-root': { overflowWrap: 'anywhere' } }}
                 />
               )}
             />
@@ -509,12 +534,13 @@ export default function AttendanceManagementPage() {
                 },
               }}
               sx={{
-                minWidth: 200,
+                minWidth: 0,
               }}
             />
 
             <Button
               variant="outlined"
+              sx={{ minHeight: 56 }}
               disabled={saving || date === today}
               onClick={() => changeDate(today)}
             >

@@ -87,7 +87,7 @@ public interface LeaveApplicationRepository
     @Query("""
             SELECT la
             FROM LeaveApplication la
-            WHERE la.status = :status
+            WHERE (:status IS NULL OR la.status = :status)
               AND EXISTS (
                     SELECT lb.id
                     FROM LearnerBatch lb, TrainerBatch tb
@@ -113,6 +113,29 @@ public interface LeaveApplicationRepository
             @Param("scopeDate") LocalDate scopeDate,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT la FROM LeaveApplication la
+            WHERE la.fromDate <= coalesce(:toDate, la.toDate)
+              AND la.toDate >= coalesce(:fromDate, la.fromDate)
+              AND (:status IS NULL OR la.status = :status)
+              AND (:learnerId IS NULL OR la.learner.id = :learnerId)
+              AND (:learner = '' OR locate(lower(:learner), lower(la.learner.learnerCode)) > 0
+                   OR locate(lower(:learner), lower(la.learner.user.fullName)) > 0)
+              AND (:batch = '' OR EXISTS (
+                   SELECT lb.id FROM LearnerBatch lb WHERE lb.learner = la.learner
+                     AND lb.assignedFrom <= la.toDate
+                     AND (lb.assignedTo IS NULL OR lb.assignedTo >= la.fromDate)
+                     AND lb.assignedFrom <= coalesce(:toDate, la.toDate)
+                     AND (lb.assignedTo IS NULL OR lb.assignedTo >= coalesce(:fromDate, la.fromDate))
+                     AND (locate(lower(:batch), lower(lb.batch.batchCode)) > 0
+                       OR locate(lower(:batch), lower(lb.batch.batchName)) > 0)))
+            """)
+    Page<LeaveApplication> searchFilteredApplications(
+            @Param("batch") String batch, @Param("learner") String learner,
+            @Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate,
+            @Param("status") LeaveStatus status, @Param("learnerId") Long learnerId,
+            Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

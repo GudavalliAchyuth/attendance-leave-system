@@ -417,17 +417,7 @@ export default function HolidayManagementPage() {
 
       <Card>
         <CardContent>
-          <Stack
-            direction={{
-              xs: 'column',
-              md: 'row',
-            }}
-            spacing={2}
-            alignItems={{
-              xs: 'stretch',
-              md: 'center',
-            }}
-          >
+          <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
             <TextField
               select
               size="small"
@@ -439,7 +429,7 @@ export default function HolidayManagementPage() {
                 setBatchFilter('');
                 setPage(0);
               }}
-              sx={{ minWidth: 220 }}
+              sx={{ minWidth: 0 }}
             >
               <MenuItem value="ALL">
                 All Holidays
@@ -467,7 +457,7 @@ export default function HolidayManagementPage() {
                   setBatchFilter(event.target.value);
                   setPage(0);
                 }}
-                sx={{ minWidth: 240 }}
+                sx={{ minWidth: 0 }}
               >
                 <MenuItem value="">
                   Select a batch
@@ -486,8 +476,6 @@ export default function HolidayManagementPage() {
               </TextField>
             )}
 
-            <Box sx={{ flex: 1 }} />
-
             <Typography
               variant="body2"
               color="text.secondary"
@@ -501,7 +489,7 @@ export default function HolidayManagementPage() {
       <Card>
         {loading && <LinearProgress />}
 
-        <TableContainer
+        <TableContainer className="adaptive-list width-1180"
           sx={{
             maxHeight: 650,
             overflowX: 'auto',
@@ -541,11 +529,11 @@ export default function HolidayManagementPage() {
                     key={holiday.id}
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label="No.">
                       {page * pageSize + index + 1}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Holiday Name">
                       <Typography
                         variant="body2"
                         fontWeight={600}
@@ -554,13 +542,13 @@ export default function HolidayManagementPage() {
                       </Typography>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Date">
                       {formatDate(
                         holiday.holidayDate
                       )}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Scope">
                       <Chip
                         label={
                           holiday.globalHoliday
@@ -577,7 +565,7 @@ export default function HolidayManagementPage() {
                       />
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Batch">
                       {holiday.globalHoliday
                         ? 'All Batches'
                         : holiday.batch?.batchName ||
@@ -594,7 +582,7 @@ export default function HolidayManagementPage() {
                       )}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Description">
                       <Box
                         sx={{
                           maxWidth: 260,
@@ -607,11 +595,11 @@ export default function HolidayManagementPage() {
                       </Box>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Created By">
                       {holiday.createdByName || '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Status">
                       <Chip
                         label={
                           past
@@ -632,7 +620,7 @@ export default function HolidayManagementPage() {
                       />
                     </TableCell>
 
-                    <TableCell align="right">
+                    <TableCell data-label="Actions" align="right">
                       <Stack
                         direction="row"
                         spacing={0.5}

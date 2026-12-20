@@ -45,7 +45,7 @@ export default function DailyReportTable({
   const columnCount = showLearner ? 9 : 7;
 
   return (
-    <Card>
+    <Card className={showLearner ? undefined : 'individual-grid individual-history'}>
       <CardContent>
         <Stack spacing={0.5}>
           <Typography
@@ -67,6 +67,7 @@ export default function DailyReportTable({
       {loading && <LinearProgress />}
 
       <TableContainer
+        className={showLearner ? 'adaptive-list width-1180' : undefined}
         sx={{
           maxHeight: 650,
           overflowX: 'auto',
@@ -124,22 +125,22 @@ export default function DailyReportTable({
                 }
                 hover
               >
-                <TableCell>
+                <TableCell data-label="No.">
                   {page * pageSize + index + 1}
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Attendance Date">
                   {record.attendanceDate || '—'}
                 </TableCell>
 
                 {showLearner && (
                   <>
-                    <TableCell>
+                    <TableCell data-label="Learner Code">
                       {record.learner?.learnerCode ||
                         '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Learner Name">
                       <Typography
                         variant="body2"
                         fontWeight={600}
@@ -151,7 +152,7 @@ export default function DailyReportTable({
                   </>
                 )}
 
-                <TableCell>
+                <TableCell data-label="Batch">
                   <Typography variant="body2">
                     {record.batch?.batchName ||
                       '—'}
@@ -165,7 +166,7 @@ export default function DailyReportTable({
                   </Typography>
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Status">
                   <AttendanceStatusChip
                     status={record.status}
                     leaveFraction={
@@ -174,15 +175,15 @@ export default function DailyReportTable({
                   />
                 </TableCell>
 
-                <TableCell align="right">
+                <TableCell data-label="Leave Days" align="right">
                   {record.leaveFraction ?? 0}
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Marked By">
                   {record.markedByName || '—'}
                 </TableCell>
 
-                <TableCell>
+                <TableCell data-label="Remarks">
                   <Box
                     sx={{
                       minWidth: 150,
