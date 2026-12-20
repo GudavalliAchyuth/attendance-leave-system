@@ -574,6 +574,8 @@ export default function DashboardLayout() {
                   xs: 'none',
                   sm: 'block',
                 },
+                maxWidth: 'min(30vw, 18rem)',
+                '& > *': { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
                 textAlign: 'right',
               }}
             >
@@ -716,6 +718,7 @@ export default function DashboardLayout() {
 
       <Box
         component="main"
+        className="academy-main"
         sx={{
           flexGrow: 1,
           minWidth: 0,

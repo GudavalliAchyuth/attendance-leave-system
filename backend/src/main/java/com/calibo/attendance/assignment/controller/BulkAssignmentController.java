@@ -19,6 +19,17 @@ public class BulkAssignmentController {
         this.service = service;
     }
 
+    @PostMapping("/roster/preview")
+    public ApiResponse<Result> previewRoster(@RequestBody BulkAssignmentService.BatchRoster request) {
+        return ApiResponse.success("Batch assignments checked", service.previewRoster(request));
+    }
+
+    @PostMapping("/roster/confirm")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<Result> assignRoster(@RequestBody BulkAssignmentService.BatchRoster request) {
+        return ApiResponse.success("Batch assignments saved", service.assignRoster(request));
+    }
+
     @PostMapping("/learners/preview")
     public ApiResponse<Result> previewLearners(@RequestBody Learners request) {
         return ApiResponse.success("Learner assignments checked", service.previewLearners(request));

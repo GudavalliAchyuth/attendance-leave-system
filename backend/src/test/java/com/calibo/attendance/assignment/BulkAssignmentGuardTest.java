@@ -23,7 +23,38 @@ class BulkAssignmentGuardTest {
     private final Learners learners = new Learners(1L, List.of(2L), start, null);
     private final Trainers trainers = new Trainers(2L, List.of(1L), start, null);
 
+    private final BulkAssignmentService.BatchRoster roster =
+            new BulkAssignmentService.BatchRoster(1L, List.of(2L), List.of(2L), start, start);
+
+    @Test void rejectsInvalidRosterBeforeDatabaseAccess() {
+        for (var ids : List.of(List.<Long>of(), List.of(0L), List.of(1L, 1L),
+                LongStream.rangeClosed(1, 51).boxed().toList())) {
+            var r = new BulkAssignmentService.BatchRoster(1L, List.of(), ids, start, null);
+            assertThrows(BadRequestException.class, () -> service.previewRoster(r));
+            assertThrows(BadRequestException.class, () -> service.assignRoster(r));
+        }
+    }
+
+    @Test void enforcesCombinedLimit() {
+        var r = new BulkAssignmentService.BatchRoster(1L,
+                LongStream.rangeClosed(1, 50).boxed().toList(), List.of(1L), start, start);
+        assertThrows(BadRequestException.class, () -> service.previewRoster(r));
+        assertThrows(BadRequestException.class, () -> service.assignRoster(r));
+    }
+
+    @Test void validatesBothListsAndDates() {
+        for (var r : List.of(
+                new BulkAssignmentService.BatchRoster(1L, List.of(1L, 1L), List.of(3L), start, null),
+                new BulkAssignmentService.BatchRoster(1L, List.of(1L), List.of(3L), start, start.minusDays(1)),
+                new BulkAssignmentService.BatchRoster(1L, List.of(1L), null, start, start))) {
+            assertThrows(BadRequestException.class, () -> service.previewRoster(r));
+            assertThrows(BadRequestException.class, () -> service.assignRoster(r));
+        }
+    }
+
     private void assertBlocked() {
+        assertThrows(ForbiddenException.class, () -> service.previewRoster(roster));
+        assertThrows(ForbiddenException.class, () -> service.assignRoster(roster));
         assertThrows(ForbiddenException.class, () -> service.previewLearners(learners));
         assertThrows(ForbiddenException.class, () -> service.assignLearners(learners));
         assertThrows(ForbiddenException.class, () -> service.previewTrainers(trainers));

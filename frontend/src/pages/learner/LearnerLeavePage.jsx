@@ -304,6 +304,7 @@ export default function LearnerLeavePage() {
             spacing={1}
             useFlexGap
             flexWrap="wrap"
+            sx={{ '& > button': { flexShrink: 0, whiteSpace: 'nowrap' } }}
           >
             <Button
               variant="outlined"
@@ -345,8 +346,17 @@ export default function LearnerLeavePage() {
             )}
 
             <Stack
-              direction={{ xs: 'column', sm: 'row' }}
+              useFlexGap
               spacing={2}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: {
+                  xs: 'minmax(0, 1fr)',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  lg: 'repeat(2, minmax(0, 1fr)) auto auto',
+                },
+                '& > *': { minWidth: 0 },
+              }}
             >
               <TextField
                 type="date"

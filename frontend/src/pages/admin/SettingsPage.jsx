@@ -206,7 +206,7 @@ function SettingsMetadata({
             </Alert>
           )}
 
-          <TableContainer
+          <TableContainer className="adaptive-list width-760"
             sx={{ overflowX: 'auto' }}
           >
             <Table
@@ -228,7 +228,7 @@ function SettingsMetadata({
                     key={setting.settingKey}
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label="Setting">
                       <Typography
                         variant="body2"
                         fontWeight={600}
@@ -248,18 +248,18 @@ function SettingsMetadata({
                       </Typography>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Current Value">
                       <SettingValue
                         setting={setting}
                       />
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Updated By">
                       {setting.updatedByName ||
                         'System / Not recorded'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Last Updated">
                       {formatDateTime(
                         setting.updatedAt
                       )}

@@ -116,10 +116,13 @@ export default function LeaveDetailsDialog({
           {failed && <Alert severity="error">Document unavailable or access denied.</Alert>}
           <Stack
             direction="row"
+            useFlexGap
+            flexWrap="wrap"
+            gap={1.5}
             justifyContent="space-between"
             alignItems="center"
           >
-            <Typography variant="h6">
+            <Typography variant="h6" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               Application #{application.id}
             </Typography>
 

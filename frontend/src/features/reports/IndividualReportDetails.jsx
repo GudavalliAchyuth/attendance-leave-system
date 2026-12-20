@@ -1,3 +1,4 @@
+import './individualLayout.css';
 import {
   Box,
   Card,
@@ -157,12 +158,11 @@ export default function IndividualReportDetails({
                 </Typography>
               </Box>
 
-              <Box>
+              <Box sx={{ display: 'grid', justifyItems: 'start', gap: 0.75 }}>
                 <Typography
                   variant="caption"
                   color="text.secondary"
                   display="block"
-                  sx={{ mb: 0.5 }}
                 >
                   Account Status
                 </Typography>

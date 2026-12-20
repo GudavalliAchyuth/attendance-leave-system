@@ -137,6 +137,75 @@ public class BulkAssignmentService {
         return new Result(ids.size(), ids.size(), ids.size(), List.of());
     }
 
+    public record BatchRoster(Long batchId, List<Long> learnerIds, List<Long> trainerIds,
+                              LocalDate assignedFrom, LocalDate assignedTo) {
+        int total() { return learnerIds.size() + trainerIds.size(); }
+        Learners learnersRequest() {
+            return new Learners(batchId, learnerIds, assignedFrom, assignedTo);
+        }
+        Trainers trainerRequest(Long id) {
+            return new Trainers(id, List.of(batchId), assignedFrom, assignedTo);
+        }
+    }
+
+    private BatchRoster checkedRoster(BatchRoster request) {
+        checkAccess();
+        if (request == null || request.learnerIds() == null || request.trainerIds() == null
+                || request.total() < 1 || request.total() > MAX_SELECTION) {
+            throw new BadRequestException("Select 1 to 50 people in total");
+        }
+        var learnerIds = request.learnerIds().isEmpty() ? List.<Long>of()
+                : validate(request.learnersRequest());
+        var trainerIds = request.trainerIds().isEmpty() ? List.<Long>of()
+                : validate(request.batchId(), request.trainerIds(),
+                        request.assignedFrom(), request.assignedTo());
+        return new BatchRoster(request.batchId(), learnerIds, trainerIds,
+                request.assignedFrom(), request.assignedTo());
+    }
+
+    @Transactional(readOnly = true)
+    public Result previewRoster(BatchRoster request) {
+        var r = checkedRoster(request);
+        List<Issue> issues = new ArrayList<>();
+        if (!r.learnerIds().isEmpty()) {
+            issues.addAll(previewLearners(r.learnersRequest()).issues());
+        }
+        boolean tooMany = r.trainerIds().size() > 1 && !settings.isMultipleTrainersAllowed();
+        for (Long id : r.trainerIds()) {
+            if (tooMany) {
+                issues.add(new Issue(null, id, r.batchId(),
+                        "Academy settings allow only one trainer. Select one trainer."));
+            } else {
+                issues.addAll(previewTrainers(r.trainerRequest(id)).issues());
+            }
+        }
+        return new Result(r.total(), r.total() - issues.size(), 0, issues);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Result assignRoster(BatchRoster request) {
+        var r = checkedRoster(request);
+        // Lock all people in stable order before taking the batch lock.
+        if (!r.trainerIds().isEmpty()) {
+            boolean multiple = settings.lockMultipleTrainerPolicy();
+            if (!multiple && r.trainerIds().size() > 1) {
+                throw new BusinessRuleException("Academy settings allow only one trainer");
+            }
+            for (Long id : r.trainerIds()) {
+                trainers.findByIdForUpdate(id)
+                        .orElseThrow(() -> new ResourceNotFoundException("Trainer not found"));
+            }
+        }
+        for (Long id : r.learnerIds()) {
+            learners.findByIdForUpdate(id)
+                    .orElseThrow(() -> new ResourceNotFoundException("Learner not found"));
+        }
+        // Reuse per-person validation, notifications and audit events in this transaction.
+        if (!r.learnerIds().isEmpty()) assignLearners(r.learnersRequest());
+        for (Long id : r.trainerIds()) assignTrainers(r.trainerRequest(id));
+        return new Result(r.total(), r.total(), r.total(), List.of());
+    }
+
     private void checkAccess() {
         auth.requireAdmin();
         auth.requirePermission(Permission.ASSIGNMENT_CREATE);

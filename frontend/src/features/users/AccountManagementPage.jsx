@@ -377,13 +377,7 @@ export default function AccountManagementPage({
 
       <Card>
         <CardContent>
-          <Stack
-            direction={{
-              xs: 'column',
-              sm: 'row',
-            }}
-            spacing={2}
-          >
+          <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
             <TextField
               label={`Search ${roleName.toLowerCase()}s`}
               placeholder="Name, username, email or code"
@@ -446,7 +440,7 @@ export default function AccountManagementPage({
 
         {loading && <LinearProgress />}
 
-        <TableContainer>
+        <TableContainer className="adaptive-list width-980">
           <Table sx={{ minWidth: 850 }}>
             <TableHead>
               <TableRow>
@@ -507,7 +501,7 @@ export default function AccountManagementPage({
                     key={account.id}
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label={roleName}>
                       <Stack
                         direction="row"
                         spacing={1.5}
@@ -544,24 +538,24 @@ export default function AccountManagementPage({
                       </Stack>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Code">
                       {isLearner
                         ? account.learnerCode
                         : account.trainerCode}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Email">
                       {account.user?.email}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label={isLearner ? 'Current Batch' : 'Specialization'}>
                       {isLearner
                         ? account.currentBatchName ||
                           'Unassigned'
                         : account.specialization || '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Status">
                       <Chip
                         label={
                           account.user?.active
@@ -578,7 +572,7 @@ export default function AccountManagementPage({
                       />
                     </TableCell>
 
-                    <TableCell align="right">
+                    <TableCell data-label="Actions" align="right">
                       <Stack
                         direction="row"
                         spacing={0.5}

@@ -865,7 +865,7 @@ export default function AdminDashboard() {
             </Button>
           </Stack>
 
-          <TableContainer>
+          <TableContainer className="adaptive-list width-980">
             <Table sx={{ minWidth: 720 }}>
               <TableHead>
                 <TableRow>
@@ -899,7 +899,7 @@ export default function AdminDashboard() {
                       key={application.id}
                       hover
                     >
-                      <TableCell>
+                      <TableCell data-label="Learner">
                         <Typography
                           variant="body2"
                           fontWeight={600}
@@ -916,25 +916,25 @@ export default function AdminDashboard() {
                         </Typography>
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="Leave Type">
                         {application.leaveType
                           ?.replaceAll('_', ' ')}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="From Date">
                         {application.fromDate}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="To Date">
                         {application.toDate}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="Leave Days">
                         {application.requestedLeaveDays
                           ?? '—'}
                       </TableCell>
 
-                      <TableCell>
+                      <TableCell data-label="Status">
                         <Chip
                           label={application.status}
                           color={

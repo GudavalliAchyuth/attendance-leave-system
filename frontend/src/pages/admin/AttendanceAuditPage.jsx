@@ -497,7 +497,7 @@ export default function AttendanceAuditPage() {
 
           {loading && <LinearProgress />}
 
-          <TableContainer>
+          <TableContainer className="adaptive-list width-1180">
             <Table sx={{ minWidth: 1100 }}>
               <TableHead>
                 <TableRow>
@@ -516,19 +516,19 @@ export default function AttendanceAuditPage() {
               <TableBody>
                 {records.map((record) => (
                   <TableRow key={record.id} hover>
-                    <TableCell>
+                    <TableCell data-label="Learner">
                       {record.learnerName}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Batch">
                       {record.batchName}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Attendance Date">
                       {record.attendanceDate}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Previous Status">
                       {record.oldStatus ? (
                         <AttendanceStatusChip
                           status={record.oldStatus}
@@ -536,13 +536,13 @@ export default function AttendanceAuditPage() {
                       ) : '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Updated Status">
                       <AttendanceStatusChip
                         status={record.newStatus}
                       />
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Changed By">
                       <Typography fontWeight={500}>
                         {record.changedByName || '—'}
                       </Typography>
@@ -555,14 +555,14 @@ export default function AttendanceAuditPage() {
                       </Typography>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Changed At">
                       {record.changedAt
                         ? dayjs(record.changedAt)
                             .format('DD MMM YYYY, HH:mm')
                         : '—'}
                     </TableCell>
 
-                    <TableCell
+                    <TableCell data-label="Reason"
                       sx={{
                         maxWidth: 250,
                         overflowWrap: 'anywhere',
@@ -571,7 +571,7 @@ export default function AttendanceAuditPage() {
                       {record.changeReason || '—'}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Details">
                       <Button
                         size="small"
                         onClick={() =>

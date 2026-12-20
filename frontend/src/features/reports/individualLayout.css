@@ -1,0 +1,71 @@
+.individual-grid {
+  container: individual / inline-size;
+  min-width: 0;
+}
+@container individual (max-width: 1540px) {
+  .individual-grid .MuiTableContainer-root {
+    max-height: none;
+    overflow: visible;
+  }
+  .individual-grid .MuiTableContainer-root table,
+  .individual-grid .MuiTableContainer-root tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .individual-grid thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .individual-grid tbody tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+    gap: 16px;
+    border-top: 1px solid rgba(128,128,128,.3);
+    padding: 18px;
+  }
+  .individual-grid tbody td {
+    display: block;
+    border: 0;
+    padding: 0;
+    min-width: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .individual-grid tbody td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-size: .8rem;
+    font-weight: 600;
+    margin-bottom: 4px;
+    color: var(--mui-palette-text-secondary, #526173);
+  }
+  .individual-grid tbody td[colspan],
+  .individual-history tbody td[data-label="Remarks"] {
+    grid-column: 1 / -1;
+  }
+  .individual-grid tbody td .MuiTypography-root {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .individual-grid tbody td .MuiChip-root {
+    max-width: 100%;
+    height: auto;
+    min-height: 24px;
+  }
+  .individual-grid tbody td .MuiChip-label { white-space: normal; }
+}
+@container individual (max-width: 550px) {
+  .individual-grid .MuiTablePagination-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 8px;
+  }
+  .individual-grid .MuiTablePagination-spacer { display: none; }
+  .individual-grid .MuiTablePagination-actions { margin-left: 4px; }
+}

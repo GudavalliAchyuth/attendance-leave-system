@@ -333,10 +333,7 @@ export default function LeaveManagementPage() {
               </Alert>
             )}
 
-            <Stack
-              direction={{ xs: 'column', md: 'row' }}
-              spacing={2}
-            >
+            <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
               <TextField
                 select
                 fullWidth

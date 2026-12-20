@@ -424,7 +424,7 @@ export default function TrainerDashboard() {
           </Typography>
         </CardContent>
 
-        <TableContainer>
+        <TableContainer className="adaptive-list width-1180">
           <Table sx={{ minWidth: 950 }}>
             <TableHead>
               <TableRow>
@@ -449,7 +449,7 @@ export default function TrainerDashboard() {
                     key={item.batch?.id}
                     hover
                   >
-                    <TableCell>
+                    <TableCell data-label="Batch">
                       <Typography fontWeight={600}>
                         {item.batch?.batchName}
                       </Typography>
@@ -462,27 +462,27 @@ export default function TrainerDashboard() {
                       </Typography>
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Learners">
                       {item.totalLearners}
                     </TableCell>
 
-                    <TableCell
+                    <TableCell data-label="Present"
                       sx={{ color: 'success.main' }}
                     >
                       {item.presentCount}
                     </TableCell>
 
-                    <TableCell
+                    <TableCell data-label="Absent"
                       sx={{ color: 'error.main' }}
                     >
                       {item.absentCount}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Late">
                       {item.lateCount}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="On Leave">
                       {item.onLeaveCount}
 
                       {item.halfDayLeaveCount > 0 && (
@@ -497,11 +497,11 @@ export default function TrainerDashboard() {
                       )}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Pending">
                       {item.pendingCount}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Attendance %">
                       {item.attendancePercentage == null
                         ? '—'
                         : `${Number(
@@ -509,7 +509,7 @@ export default function TrainerDashboard() {
                           ).toFixed(2)}%`}
                     </TableCell>
 
-                    <TableCell>
+                    <TableCell data-label="Status">
                       <Chip
                         size="small"
                         label={state.label}

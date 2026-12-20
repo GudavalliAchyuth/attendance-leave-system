@@ -190,6 +190,8 @@ export default function LearnerCalendarPage() {
               xs: 'column',
               md: 'row',
             }}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
             justifyContent="space-between"
             alignItems={{
               xs: 'stretch',

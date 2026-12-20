@@ -1,0 +1,80 @@
+.academy-rosters {
+  min-width: 0;
+  padding-bottom: 84px;
+}
+.academy-rosters > :first-child .MuiButton-root {
+  white-space: nowrap;
+}
+.academy-rosters > :first-child {
+  flex-wrap: wrap;
+  row-gap: 12px;
+}
+.academy-rosters > :first-child > .MuiStack-root {
+  margin: 0;
+  gap: 8px;
+}
+.academy-rosters .MuiTablePagination-toolbar {
+  flex-wrap: wrap;
+  padding-inline: 8px;
+}
+.batch-directory, .roster-wrap {
+  container-type: inline-size;
+}
+.batch-line, .batch-tools {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+}
+.batch-line {
+  grid-template-columns: minmax(0, 1.25fr) minmax(220px, 1fr) auto;
+  gap: 24px;
+}
+.batch-tools {
+  justify-items: end;
+  gap: 8px;
+}
+@container (max-width: 730px) {
+  .batch-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .batch-tools {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+}
+@container (max-width: 480px) {
+  .batch-line { grid-template-columns: minmax(0, 1fr); }
+}
+.roster-list td { overflow-wrap: anywhere; }
+@container (max-width: 880px) {
+  .roster-list, .roster-list tbody { display: block; }
+  .roster-list thead { display: none; }
+  .roster-list .roster-entry {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 12px 16px;
+    border-top: 1px solid rgba(127, 142, 160, .24);
+    gap: 12px;
+    align-items: center;
+  }
+  .roster-list .roster-entry td {
+    display: block;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .roster-list .roster-entry td[data-field]::before {
+    display: block;
+    content: attr(data-field);
+    font-size: .75rem;
+    opacity: .75;
+    margin-bottom: 2px;
+  }
+}
+@container (max-width: 480px) {
+  .roster-list .roster-entry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .roster-list .roster-entry td:last-child { text-align: start; }
+}

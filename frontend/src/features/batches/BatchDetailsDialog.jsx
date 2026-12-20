@@ -58,10 +58,13 @@ export default function BatchDetailsDialog({
         <Stack spacing={2.5}>
           <Stack
             direction="row"
-            justifyContent="space-between"
-            alignItems="center"
+            useFlexGap
+            sx={{
+              flexWrap: 'wrap', gap: 1.5,
+              justifyContent: 'space-between', alignItems: 'center',
+            }}
           >
-            <Typography variant="h6">
+            <Typography variant="h6" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               {batch.batchName}
             </Typography>
 
@@ -116,7 +119,8 @@ export default function BatchDetailsDialog({
             direction="row"
             spacing={1}
             useFlexGap
-            flexWrap="wrap"
+            data-layout="working-days"
+            sx={{ flexWrap: 'wrap', minWidth: 0, rowGap: 1 }}
           >
             {DAYS.map((day, index) => {
               const working =

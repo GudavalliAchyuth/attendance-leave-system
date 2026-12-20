@@ -188,7 +188,7 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
               <Alert severity="success">
                 {entries.length} validated. No accounts created yet. Review the list before confirming.
               </Alert>
-              <TableContainer>
+              <TableContainer className="adaptive-list width-1180">
                 <Table size="small" aria-label="Import preview">
                   <TableHead><TableRow>
                     <TableCell>#</TableCell>
@@ -197,9 +197,9 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
                   <TableBody>
                     {entries.map(({ id, row }, i) => (
                       <TableRow key={id}>
-                        <TableCell>{i + 1}</TableCell>
+                        <TableCell data-label="Row">{i + 1}</TableCell>
                         {columns.map(col => (
-                          <TableCell key={col.key} sx={{ overflowWrap: 'anywhere', minWidth: 100 }}>
+                          <TableCell key={col.key} data-label={col.label} sx={{ overflowWrap: 'anywhere', minWidth: 100 }}>
                             {row[col.key] || '—'}
                           </TableCell>
                         ))}
