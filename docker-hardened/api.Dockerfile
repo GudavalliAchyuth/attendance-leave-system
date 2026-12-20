@@ -1,18 +1,10 @@
-FROM eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d AS builder
+FROM maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 AS builder
 WORKDIR /build
 COPY backend/.mvn/ .mvn/
-COPY backend/mvnw backend/pom.xml ./
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
+COPY backend/pom.xml ./
+RUN mvn --version
 COPY backend/src/main/ src/main/
-RUN --mount=type=cache,target=/root/.m2 \
-    set -e; \
-    for delay in 10 30 60 0; do \
-        if ./mvnw --version; then break; fi; \
-        if [ "$delay" -eq 0 ]; then echo "Maven setup failed after four attempts" >&2; exit 1; fi; \
-        echo "Maven setup failed. Retrying in $delay seconds."; \
-        sleep "$delay"; \
-    done; \
-    ./mvnw -B -ntp -Dmaven.test.skip=true package
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -Dmaven.test.skip=true package
 RUN set -eu; set -- target/*.jar; test "$#" = 1 && test -f "$1" || { ls -l target; exit 1; }; cp "$1" /app.jar
 
 FROM eclipse-temurin:21-jre-noble@sha256:db4cf61361c5cea7f09b6bbfecfc909f5be488e00f8fb03a17c4426df1e05a25
