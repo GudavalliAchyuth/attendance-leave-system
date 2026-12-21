@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import AcademyLogo from '@/components/common/AcademyLogo';
 
@@ -60,85 +60,214 @@ function dashboardPath(role) {
   return paths[role] || '/login';
 }
 
-function passwordProblem(password, confirmation, current, code) {
+function passwordProblem(password, confirmation, current) {
   if (!password.trim() || password.includes('\0') || Array.from(password).length < 12) {
     return 'Use at least 12 characters for your new password.';
   }
   if (new TextEncoder().encode(password).length > 72) {
     return 'Your new password exceeds 72 UTF-8 bytes. Try a shorter password.';
   }
-  if (password === current || password === code) {
+  if (password === current) {
     return 'Choose a personal password different from your sign-in details.';
   }
   return password === confirmation ? '' : 'The passwords do not match.';
 }
 
-function EmailCode({ identifier, firstLogin, code, setCode, busy }) {
-  const [status, setStatus] = useState('');
-  const [sending, setSending] = useState(false);
-  const [cooldown, setCooldown] = useState(false);
-  async function send() {
-    if (sending || cooldown || !identifier.trim()) return;
-    setSending(true);
-    setCode('');
-    try {
-      await csrfPost('/auth/email/request', { identifier: identifier.trim(), firstLogin });
-      setStatus('If eligible, check your inbox and spam folder. The OTP expires in 5 minutes. You can resend after 60 seconds.');
-      setCooldown(true);
-      setTimeout(() => setCooldown(false), 60000);
-    } catch {
-      setStatus('Unable to request an OTP. Try again later.');
-    } finally {
-      setSending(false);
+function OtpDigits({ digits, onChange, disabled }) {
+  const inputs = useRef([]);
+  function focus(index) {
+    const target = inputs.current[Math.min(5, Math.max(0, index))];
+    target?.focus();
+    target?.select();
+  }
+  function insert(index, value) {
+    const clean = value.replace(/[^0-9]/g, '').slice(0, 6);
+    if (!clean && value) return;
+    if (clean.length === 2 && digits[index] && clean.startsWith(digits[index])) {
+      insert(index, clean.slice(-1));
+      return;
     }
+    const start = clean.length === 6 ? 0 : index;
+    const next = [...digits];
+    next.splice(start, Math.max(1, clean.length), ...(clean ? [...clean] : ['']));
+    onChange(next.slice(0, 6));
+    if (clean) focus(start + clean.length);
   }
   return (
-    <Stack spacing={1.5}>
-      <Button type="button" variant="outlined" disabled={busy || sending || cooldown || !identifier.trim()}
-        onClick={send}>{sending ? 'Requesting…' : cooldown ? 'Check your email' : 'Send email OTP'}</Button>
-      {status && <Typography variant="body2" role="status">{status}</Typography>}
-      <TextField label="Email OTP" required fullWidth autoComplete="one-time-code"
-        disabled={busy || sending} value={code} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6 } }} />
-    </Stack>
+    <Box role="group" aria-label="Six-digit email OTP"
+      sx={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: { xs: 0.6, sm: 1 } }}>
+      {digits.map((digit, i) => (
+        <TextField key={i} disabled={disabled} value={digit} autoFocus={i === 0}
+          inputRef={node => { inputs.current[i] = node; }}
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
+          slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': 'Digit ' + (i + 1) + ' of 6',
+            maxLength: 6, style: { textAlign: 'center', fontSize: 22, padding: '12px 0' } } }}
+          onFocus={event => event.target.select()}
+          onChange={event => insert(i, event.target.value)}
+          onPaste={event => { event.preventDefault(); insert(i, event.clipboardData.getData('text')); }}
+          onKeyDown={event => {
+            if (event.key === 'Backspace' && !digit && i > 0) {
+              event.preventDefault();
+              insert(i - 1, '');
+              focus(i - 1);
+            } else if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+              event.preventDefault();
+              focus(i + (event.key === 'ArrowLeft' ? -1 : 1));
+            }
+          }} />
+      ))}
+    </Box>
   );
 }
 
-function EmailLogin({ onBack, onLogin }) {
+function clockText(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function EmailFlow({ challenge, onBack, onLogin, onVerified }) {
+  const first = Boolean(challenge);
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [lastRecipient, setLastRecipient] = useState('');
+  const [digits, setDigits] = useState(Array(6).fill(''));
+  const [remaining, setRemaining] = useState(0);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  async function submit(event) {
+  const [cycle, setCycle] = useState(0);
+  const pending = useRef(false);
+  const deadline = useRef(0);
+  const identifier = (challenge?.identifier || email).trim();
+  const at = identifier.indexOf('@');
+  const masked = first ? challenge.maskedEmail || 'your registered inbox'
+    : identifier.slice(0, Math.max(0, Math.min(2, at - 1))) + '***' + identifier.slice(at);
+  const cooldown = lastRecipient === identifier.toLowerCase() ? Math.max(0, remaining - 240) : 0;
+  const code = digits.join('');
+
+  useEffect(() => {
+    if (!cycle) return undefined;
+    const id = setInterval(() => {
+      const left = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000));
+      setRemaining(left);
+      if (!left) clearInterval(id);
+    }, 500);
+    return () => clearInterval(id);
+  }, [cycle]);
+
+  async function send(event) {
     event.preventDefault();
-    if (busy || code.length !== 6) return;
-    setBusy(true);
+    if (pending.current || !identifier || cooldown) return;
+    pending.current = true;
+    setBusy('send');
     setError('');
     try {
-      await onLogin(email.trim(), code);
-    } catch {
-      setError('Unable to sign in. Check your latest OTP or use your password.');
-      setCode('');
+      if (first) {
+        await csrfPost('/auth/email/first/request', { identifier, password: challenge.password });
+      } else {
+        await csrfPost('/auth/email/request', { identifier, firstLogin: false });
+      }
+      deadline.current = Date.now() + 300000;
+      setLastRecipient(identifier.toLowerCase());
+      setRemaining(300);
+      setDigits(Array(6).fill(''));
+      setCycle(value => value + 1);
+      setSent(true);
+    } catch (e) {
+      setError(e.response?.status === 401 && first
+        ? 'Check with your administrator that your email is approved and your temporary password is valid.'
+        : 'Unable to request a code. Check your connection and try again.');
     } finally {
-      setBusy(false);
+      pending.current = false;
+      setBusy('');
     }
   }
+
+  async function verify(event) {
+    event.preventDefault();
+    if (pending.current || !remaining || code.length !== 6) return;
+    pending.current = true;
+    setBusy('verify');
+    setError('');
+    try {
+      if (first) {
+        const response = await csrfPost('/auth/email/first/verify', {
+          identifier, password: challenge.password, emailOtp: code,
+        });
+        const token = response.data?.data?.setupToken;
+        if (typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) throw new Error('Missing proof');
+        onVerified(token);
+      } else {
+        await onLogin(identifier, code);
+      }
+    } catch (e) {
+      setDigits(Array(6).fill(''));
+      setCycle(value => value + 1);
+      setError(e.response?.status === 401
+        ? 'Code invalid or expired. Enter the latest code or request another.'
+        : 'Verification could not be confirmed. Check your connection and try again.');
+    } finally {
+      pending.current = false;
+      setBusy('');
+    }
+  }
+
+  const blocked = Boolean(busy);
   return (
-    <Stack component="form" spacing={2} onSubmit={submit}>
-      <Typography variant="h6">Sign in with email OTP</Typography>
-      <Typography variant="body2">For enrolled learners and trainers. For first sign-in, use your temporary password.</Typography>
+    <Stack component="form" spacing={2} onSubmit={sent ? verify : send}>
+      <Box>
+        <Typography variant="overline" color="primary" fontWeight={700}>
+          {first ? 'First sign-in' : 'Email sign-in'} · Step {sent ? 2 : 1} of {first ? 3 : 2}
+        </Typography>
+        <Typography component="h1" variant="h6" fontWeight={700}>
+          {sent ? 'Check your email' : first ? 'Verify your identity' : 'Sign in with email OTP'}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere', mt: 0.5 }}>
+          {sent ? <>If eligible, look for a six-digit code at <strong>{masked}</strong>. Check spam too.</>
+            : first ? <>Request a code at <strong>{masked}</strong> before setting your password.</>
+            : 'Enter your registered email. For first sign-in, use your temporary password.'}
+        </Typography>
+      </Box>
       {error && <Alert severity="error">{error}</Alert>}
-      <TextField label="Registered email" type="email" autoComplete="email" required disabled={busy}
-        value={email} onChange={e => { setEmail(e.target.value); setCode(''); }} />
-      <EmailCode key={email} identifier={email} firstLogin={false} code={code} setCode={setCode} busy={busy} />
-      <Button type="submit" variant="contained" disabled={busy || code.length !== 6}>Sign in</Button>
-      <Button type="button" onClick={onBack} disabled={busy}>Use password instead</Button>
+      {!sent && !first && (
+        <TextField label="Registered email" autoFocus autoComplete="email" required type="email"
+          value={email} disabled={blocked} onChange={e => { setEmail(e.target.value); setError(''); }} />
+      )}
+      {sent && (
+        <>
+          <OtpDigits key={cycle} digits={digits} disabled={blocked || !remaining}
+            onChange={next => { setDigits(next); setError(''); }} />
+          <Typography variant="body2" textAlign="center" color={remaining ? 'text.secondary' : 'error'}
+            sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {remaining ? 'Code expires in ' + clockText(remaining) : 'Code expired. Request a fresh code.'}
+          </Typography>
+        </>
+      )}
+      <Button type="submit" variant="contained" size="large" sx={{ py: 1.4, borderRadius: 2 }}
+        disabled={blocked || (!sent ? !identifier || cooldown > 0 : code.length !== 6 || !remaining)}>
+        {busy === (sent ? 'verify' : 'send') ? <CircularProgress size={22} color="inherit" aria-label="Working" />
+          : sent ? first ? 'Verify OTP' : 'Verify and sign in'
+          : cooldown ? 'Send again in ' + cooldown + 's' : 'Send email OTP'}
+      </Button>
+      {sent && (
+        <Button type="button" onClick={send} disabled={blocked || cooldown > 0}>
+          {busy === 'send' ? 'Requesting…' : cooldown ? 'Resend in ' + cooldown + 's' : 'Resend OTP'}
+        </Button>
+      )}
+      {sent && !first && (
+        <Button type="button" disabled={blocked} onClick={() => {
+          setSent(false);
+          setError('');
+          setDigits(Array(6).fill(''));
+
+        }}>Change email</Button>
+      )}
+      <Button type="button" disabled={blocked} onClick={onBack}>
+        {first ? 'Back to sign in' : 'Use password instead'}
+      </Button>
     </Stack>
   );
 }
 
 function FirstLoginForm({ challenge, onBack, onComplete }) {
-  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [show, setShow] = useState(false);
@@ -149,12 +278,7 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
   async function submit(event) {
     event.preventDefault();
     if (pending.current) return;
-    const emailOtp = code.trim();
-    if (challenge.codeRequired && !/^[0-9]{6}$/.test(emailOtp)) {
-      setError('Enter the six digits from your email.');
-      return;
-    }
-    const issue = passwordProblem(password, confirmation, challenge.password, emailOtp);
+    const issue = passwordProblem(password, confirmation, challenge.password);
     if (issue) {
       setError(issue);
       return;
@@ -167,13 +291,14 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
     try {
       await onComplete({
         newPassword: password,
-        ...(challenge.codeRequired ? { emailOtp } : {}),
+        ...(challenge.codeRequired ? { setupToken: challenge.setupToken } : {}),
       });
     } catch (failure) {
       if (failure.response?.status === 401) {
-        setCode('');
+        setPassword('');
+        setConfirmation('');
         setError(challenge.codeRequired
-          ? 'Check the latest email OTP. If your temporary sign-in expired, ask your administrator for a new password.'
+          ? 'Verification expired. Go back to sign in and request a fresh code.'
           : 'Your temporary sign-in is invalid or expired. Ask your administrator for a new password.');
       } else if (!failure.response || failure.response.status >= 500) {
         setError('Could not confirm the change. Go back and try signing in with your new password before trying again.');
@@ -190,20 +315,20 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
     <Box component="form" onSubmit={submit} noValidate>
       <Stack spacing={2}>
         <Box>
+          {challenge.codeRequired && <Typography variant="overline" color="primary" fontWeight={700}>
+            First sign-in · Step 3 of 3
+          </Typography>}
           <Typography component="h1" variant="h6" fontWeight={600}>
-            Set your personal password
+            Create your password
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-            First sign-in for <strong>{challenge.identifier}</strong>
+            {challenge.codeRequired ? 'Email verified. Finish within 5 minutes.' : <>First sign-in for <strong>{challenge.identifier}</strong></>}
           </Typography>
         </Box>
         <input type="hidden" name="username" autoComplete="username" value={challenge.identifier} />
         {error && <Alert severity="error">{error}</Alert>}
-        {challenge.codeRequired && (
-          <EmailCode identifier={challenge.identifier} firstLogin code={code} setCode={setCode} busy={busy} />
-        )}
         <TextField label="New password" type={show ? 'text' : 'password'}
-          required fullWidth disabled={busy} autoFocus={!challenge.codeRequired}
+          required fullWidth disabled={busy} autoFocus
           autoComplete="new-password" value={password}
           onChange={e => setPassword(e.target.value)}
           helperText="At least 12 characters and no more than 72 UTF-8 bytes."
@@ -278,6 +403,7 @@ export default function LoginPage() {
           identifier: values.identifier,
           password: values.password,
           codeRequired: detail.emailOtpRequired,
+          maskedEmail: detail.maskedEmail,
         });
         setShowPassword(false);
         reset();
@@ -340,7 +466,7 @@ export default function LoginPage() {
           <Stack spacing={3}>
             <Box textAlign="center">
               <AcademyLogo
-                size={challenge ? 76 : 120}
+                size={challenge || emailMode ? 68 : 120}
                 sx={{ mx: 'auto', mb: 2 }}
               />
 
@@ -358,10 +484,18 @@ export default function LoginPage() {
             </Box>
 
             {emailMode ? (
-              <EmailLogin onBack={() => setEmailMode(false)} onLogin={async (email, emailOtp) => {
+              <EmailFlow key="returning" onBack={() => setEmailMode(false)} onLogin={async (email, emailOtp) => {
                 const account = await login(email, null, { emailOnly: true, emailOtp });
                 navigate(dashboardPath(account.role), { replace: true });
               }} />
+            ) : challenge?.codeRequired && !challenge.setupToken ? (
+              <EmailFlow key="first" challenge={challenge}
+                onVerified={setupToken => setChallenge({ ...challenge, setupToken })}
+                onBack={() => {
+                  reset({ identifier: challenge.identifier, password: '' });
+                  setChallenge(null);
+                  setServerError('');
+                }} />
             ) : challenge ? (
               <FirstLoginForm challenge={challenge} onComplete={finishSetup}
                 onBack={() => {

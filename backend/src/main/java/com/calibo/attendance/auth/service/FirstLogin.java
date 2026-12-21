@@ -11,9 +11,14 @@ public final class FirstLogin {
 
     public static final class Required extends RuntimeException {
         public final boolean codeRequired;
-        Required(boolean codeRequired) {
+        public final String maskedEmail;
+        Required(boolean codeRequired, String email) {
             super("Personal password required");
             this.codeRequired = codeRequired;
+            int at = email == null ? -1 : email.lastIndexOf('@');
+            this.maskedEmail = codeRequired && at > 0
+                    ? email.substring(0, Math.min(2, at - 1)) + "***" + email.substring(at)
+                    : "";
         }
     }
 
@@ -23,10 +28,11 @@ public final class FirstLogin {
             throw new UnauthorizedException("Invalid or expired sign-in details");
         }
         boolean shared = user.requiresEmailOtp();
-        if (input.newPassword() == null) throw new Required(shared);
+        if (input.newPassword() == null) throw new Required(shared, user.getEmail());
         if (shared) {
-            otp.verify(user, true, input.emailOtp());
-        } else if (input.emailOtp() != null) {
+            if (input.emailOtp() != null) throw new EmailOtp.Rejected();
+            otp.consumeSetup(user, input.setupToken());
+        } else if (input.emailOtp() != null || input.setupToken() != null) {
             throw new UnauthorizedException("Invalid or expired sign-in details");
         }
         String replacement = input.newPassword();

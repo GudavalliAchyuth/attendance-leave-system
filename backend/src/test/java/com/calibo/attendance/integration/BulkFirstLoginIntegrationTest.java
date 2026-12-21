@@ -80,14 +80,46 @@ class BulkFirstLoginIntegrationTest {
         return created;
     }
 
+    private LoginRequest verifyRequest(String name, String code) {
+        return new LoginRequest(name, "TemporaryExample!789", null, code);
+    }
+
+    private LoginRequest finish(String name, String grant) {
+        return new LoginRequest(name, "TemporaryExample!789", "PrivateForTest!234", null, grant);
+    }
+
+    @Test void rawOtpCannotSetPasswordAndGrantIsAccountBound() {
+        var rows = create("LEARNER").deliveries();
+        String name = rows.getFirst().username();
+        String other = rows.getLast().username();
+        String code = send(name, true);
+        assertThrows(EmailOtp.Rejected.class, () -> login.login(
+                new LoginRequest(name, "TemporaryExample!789", "PrivateForTest!234", code)));
+        assertThrows(EmailOtp.Rejected.class, () -> login.login(finish(name, null)));
+        String grant = login.verifyFirstOtp(verifyRequest(name, code));
+        String otherGrant = login.verifyFirstOtp(verifyRequest(other, send(other, true)));
+        assertThrows(EmailOtp.Rejected.class, () -> login.login(finish(other, grant)));
+        assertThrows(EmailOtp.Rejected.class, () -> login.login(finish(name, otherGrant)));
+        assertNotNull(login.login(finish(name, grant)).response());
+        assertNotNull(login.login(finish(other, otherGrant)).response());
+    }
+
+    @Test void expiredGrantCannotSetPassword() {
+        String name = create("TRAINER").deliveries().getFirst().username();
+        String grant = login.verifyFirstOtp(verifyRequest(name, send(name, true)));
+        em.createNativeQuery("UPDATE email_otp SET nonce='setup:1' WHERE user_id IN "
+                + "(SELECT id FROM users WHERE username=:name)").setParameter("name", name).executeUpdate();
+        assertThrows(EmailOtp.Rejected.class, () -> login.login(finish(name, grant)));
+        assertTrue(users.findByUsernameIgnoreCase(name).orElseThrow().requiresInitialChange());
+    }
+
     @Test void expiredCodeAndAddressChangeAreDenied() {
         var row = create("LEARNER").deliveries().getFirst();
         String code = send(row.username(), true);
         User u = users.findByUsernameIgnoreCase(row.username()).orElseThrow();
         em.createNativeQuery("update email_otp set issued_at=now()-interval '6 minutes' where user_id=:id")
                 .setParameter("id", u.getId()).executeUpdate();
-        assertThrows(EmailOtp.Rejected.class, () -> login.login(
-                new LoginRequest(row.username(), "TemporaryExample!789", "PrivateForTest!234", code)));
+        assertThrows(EmailOtp.Rejected.class, () -> login.verifyFirstOtp(verifyRequest(row.username(), code)));
         u.setEmail("different@school.invalid.local");
         assertFalse(u.emailLoginEnabled());
     }
@@ -104,8 +136,11 @@ class BulkFirstLoginIntegrationTest {
         String code = send(row.username(), true);
         String email = row.username() + "@school.invalid.local";
         assertThrows(EmailOtp.Rejected.class, () -> login.emailLogin(email, code));
-        assertNotNull(login.login(new LoginRequest(row.username(), "TemporaryExample!789",
-                "PrivateForTest!234", code)).refreshToken());
+        String grant = login.verifyFirstOtp(verifyRequest(row.username(), code));
+        assertTrue(grant.matches("[0-9a-f]{64}"));
+        assertTrue(users.findByUsernameIgnoreCase(row.username()).orElseThrow().requiresInitialChange());
+        assertThrows(EmailOtp.Rejected.class, () -> login.verifyFirstOtp(verifyRequest(row.username(), code)));
+        assertNotNull(login.login(finish(row.username(), grant)).refreshToken());
         em.flush();
         em.clear();
         var activated = users.findByUsernameIgnoreCase(row.username()).orElseThrow();
@@ -121,7 +156,8 @@ class BulkFirstLoginIntegrationTest {
         var row = create("LEARNER").deliveries().getFirst();
         var email = row.username() + "@school.invalid.local";
         String code = send(row.username(), true);
-        login.login(new LoginRequest(row.username(), "TemporaryExample!789", "PrivateForTest!234", code));
+        String grant = login.verifyFirstOtp(verifyRequest(row.username(), code));
+        login.login(finish(row.username(), grant));
         em.flush();
         em.clear();
         em.createNativeQuery("update email_otp set issued_at=now()-interval '61 seconds' where user_id in "
@@ -140,10 +176,8 @@ class BulkFirstLoginIntegrationTest {
                 org.mockito.ArgumentMatchers.eq(true));
         String wrong = code.equals("000000") ? "111111" : "000000";
         for (int i=0;i<5;i++) {
-            assertThrows(EmailOtp.Rejected.class, () -> login.login(
-                    new LoginRequest(row.username(), "TemporaryExample!789", "PrivateForTest!234", wrong)));
+            assertThrows(EmailOtp.Rejected.class, () -> login.verifyFirstOtp(verifyRequest(row.username(), wrong)));
         }
-        assertThrows(EmailOtp.Rejected.class, () -> login.login(
-                new LoginRequest(row.username(), "TemporaryExample!789", "PrivateForTest!234", code)));
+        assertThrows(EmailOtp.Rejected.class, () -> login.verifyFirstOtp(verifyRequest(row.username(), code)));
     }
 }
