@@ -159,10 +159,15 @@ public class AuthService {
             throw invalidCredentials();
         }
 
-        upgradePasswordIfRequired(
-                user,
-                request.password()
-        );
+        // The password has just been checked again under the user row lock.
+        if (user.requiresInitialChange()) {
+            FirstLogin.complete(user, request, passwordService, clock.instant());
+        } else {
+            if (request.newPassword() != null || request.activationCode() != null) {
+                throw invalidCredentials();
+            }
+            upgradePasswordIfRequired(user, request.password());
+        }
 
         user.setLastLoginAt(
                 clock.instant()

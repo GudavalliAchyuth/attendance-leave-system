@@ -138,10 +138,11 @@ export function AuthProvider({ children }) {
     };
   }, [clearUser]);
 
-  const login = useCallback(async (identifier, password) => {
+  const login = useCallback(async (identifier, password, setup) => {
     const loggedInUser = await authService.login(
       identifier,
-      password
+      password,
+      setup
     );
 
     cacheUser(loggedInUser);

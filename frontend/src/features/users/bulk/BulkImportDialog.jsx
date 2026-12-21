@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
-  LinearProgress, Pagination, Stack, Tab, Tabs, Table, TableBody, TableCell,
+  Checkbox, FormControlLabel, Radio, RadioGroup, LinearProgress, Pagination, Stack, Tab, Tabs, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, TextField, Typography, useMediaQuery,
 } from '@mui/material';
 import { getErrorMessage } from '@/api/apiClient';
@@ -11,6 +11,63 @@ import bulkUserService from './bulkUserService';
 import BulkRowEditor from './BulkRowEditor';
 
 const PAGE = 5;
+const modes = {
+  GENERATED: 'Generate unique passwords',
+  COMMON: 'One common password',
+  INDIVIDUAL: 'Enter individual passwords',
+};
+
+function DeliveryDialog({ deliveries, mode, onDone, small }) {
+  const [visible, setVisible] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const common = mode === 'COMMON';
+  const label = common ? 'activation code' : 'temporary password';
+  return (
+    <Dialog open fullScreen={small} fullWidth maxWidth="sm" aria-labelledby="delivery-title"
+      onClose={() => setVisible(null)}>
+      <DialogTitle id="delivery-title">{deliveries.length} {deliveries.length === 1 ? 'account' : 'accounts'} created</DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Alert severity="warning">
+            Save these {label}s privately before closing. You cannot view them again.
+            They expire on {new Date(deliveries[0].expiresAt).toLocaleString()} (local time).
+          </Alert>
+          <Typography variant="body2">
+            {common
+              ? 'Verify each recipient and send only their own code privately, separately from the common password.'
+              : 'Verify each recipient and share only their own temporary password privately.'}
+            {' '}Each person must set a new password at first sign-in. No emails were sent.
+          </Typography>
+          {deliveries.map(item => (
+            <Box key={item.username} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+                <Typography sx={{ overflowWrap: 'anywhere' }}>{item.username}</Typography>
+                <Button aria-expanded={visible === item.username}
+                  aria-label={(visible === item.username ? 'Hide ' : 'Show ') + label + ' for ' + item.username}
+                  onClick={() => setVisible(visible === item.username ? null : item.username)}>
+                  {visible === item.username ? 'Hide' : 'Show'}
+                </Button>
+              </Stack>
+              {visible === item.username && (
+                <Box component="code" dir="ltr" sx={{ userSelect: 'all', overflowWrap: 'anywhere' }}>
+                  {common ? item.activationCode : item.temporaryPassword}
+                </Box>
+              )}
+            </Box>
+          ))}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ flexWrap: 'wrap', justifyContent: 'space-between', px: 2 }}>
+        <FormControlLabel label={'I saved all ' + label + 's privately'}
+          control={<Checkbox checked={saved} onChange={e => {
+            setVisible(null);
+            setSaved(e.target.checked);
+          }} />} />
+        <Button variant="contained" disabled={!saved} onClick={onDone}>Done</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
 
 async function downloadErrors(entries, issues) {
   const { default: Papa } = await import('papaparse');
@@ -32,6 +89,9 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
   const small = useMediaQuery('(max-width:600px)');
   const [source, setSource] = useState('file');
   const [text, setText] = useState('');
+  const [mode, setMode] = useState('GENERATED');
+  const [commonPassword, setCommonPassword] = useState('');
+  const [deliveries, setDeliveries] = useState(null);
   const [entries, setEntries] = useState([]);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
@@ -53,7 +113,19 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
     panel.current?.scrollTo(0, 0);
   }
 
+  function changeMode(next) {
+    if (pending.current || next === mode) return;
+    setMode(next);
+    setCommonPassword('');
+    edit(entries.map(item => ({ ...item, row: { ...item.row, password: '' } })));
+    go(1);
+  }
+
   function edit(next) {
+    if (!next.length) {
+      setMode('GENERATED');
+      setCommonPassword('');
+    }
     setResult(null);
     setError('');
     setEntries(next);
@@ -93,16 +165,18 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
     setError('');
     try {
       const action = ready ? 'confirm' : 'preview';
-      const report = await bulkUserService[action](role, entries, job.signal);
+      const { result: report, deliveries: issued } = await bulkUserService[action](
+        role, entries, { mode, commonPassword }, job.signal
+      );
       if (job.signal.aborted) return;
       if (ready && report?.created === entries.length) {
-        onSaved(report.created);
+        setCommonPassword('');
+        setEntries([]);
+        setText('');
+        setResult(null);
+        if (mode === 'INDIVIDUAL') onSaved(report.created);
+        else setDeliveries(issued);
         return;
-      }
-      if (report?.total !== entries.length || !Array.isArray(report.issues) ||
-          report.valid + report.invalid !== entries.length ||
-          report.created !== 0 || (ready && !report.invalid)) {
-        throw new Error('Unexpected import result.');
       }
       setResult(report);
       const first = report.issues[0]?.row ?? 1;
@@ -113,7 +187,7 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
       setError(ready
         ? 'Creation could not be confirmed. Check the account list before retrying.'
         : getErrorMessage(e));
-      go(page);
+      go(ready ? page : 1);
     } finally {
       pending.current = null;
       if (!job.signal.aborted) setBusy('');
@@ -124,6 +198,14 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
     if (pending.current) return;
     if (entries.length || text) setDiscard(true);
     else onClose();
+  }
+
+  if (deliveries) {
+    return <DeliveryDialog deliveries={deliveries} mode={mode} small={small}
+      onDone={() => {
+        setDeliveries(null);
+        onSaved(deliveries.length);
+      }} />;
   }
 
   return (
@@ -137,7 +219,7 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
           {!entries.length ? (
             <>
               <Typography variant="body2">
-                Up to {MAX_ROWS} accounts per import. Enter initial passwords on the next screen.
+                Up to {MAX_ROWS} accounts per import. Choose a password option on the next screen.
               </Typography>
               <Tabs value={source} onChange={(_, value) => { setSource(value); setError(''); }}
                 variant="fullWidth" aria-label="Import method">
@@ -187,6 +269,8 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
             <>
               <Alert severity="success">
                 {entries.length} validated. No accounts created yet. Review the list before confirming.
+                {' '}{modes[mode]} · 24-hour expiry · Password change required at first sign-in.
+                {mode === 'COMMON' && ' Each account also receives its own activation code.'}
               </Alert>
               <TableContainer className="adaptive-list width-1180">
                 <Table size="small" aria-label="Import preview">
@@ -223,14 +307,40 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
                   </Button>
                 </Alert>
               )}
-              <Typography variant="body2">
-                {entries.length} of {MAX_ROWS} accounts. Use a unique initial password for each account
-                and share it privately. Preview checks every page.
-              </Typography>
+              <Stack spacing={1}>
+                <Typography variant="subtitle2" id="password-option">Temporary passwords</Typography>
+                <RadioGroup row value={mode} aria-labelledby="password-option"
+                  onChange={e => changeMode(e.target.value)}>
+                  {Object.entries(modes).map(([key, label]) => (
+                    <FormControlLabel key={key} value={key} label={label}
+                      disabled={Boolean(busy)} control={<Radio size="small" />} />
+                  ))}
+                </RadioGroup>
+                {mode === 'COMMON' && (
+                  <TextField label="Common temporary password" required type="password" size="small"
+                    disabled={Boolean(busy)} autoComplete="new-password" value={commonPassword}
+                    helperText="12+ characters, up to 72 UTF-8 bytes. Enter once for the entire import."
+                    onChange={e => {
+                      setCommonPassword(e.target.value);
+                      setResult(null);
+                      setError('');
+                    }} />
+                )}
+                <Alert severity="info">
+                  {mode === 'COMMON' && 'After creation, give each user their own private activation code separately from the shared password.'}
+                  {mode === 'GENERATED' && 'After creation, save each unique password from the one-time results screen.'}
+                  {mode === 'INDIVIDUAL' && 'Enter a different password for each user. Save them privately before confirming.'}
+                  {' '}Passwords expire in 24 hours. Each user must change theirs at first sign-in.
+                  {mode !== 'GENERATED' && ' Switching options clears the passwords you entered.'}
+                </Alert>
+                <Typography variant="body2">
+                  {entries.length} of {MAX_ROWS} accounts. Preview checks every page.
+                </Typography>
+              </Stack>
               <Box component="fieldset" disabled={Boolean(busy)} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
                 <Stack spacing={2}>
                   {entries.slice(offset, offset + PAGE).map((entry, i) => (
-                    <BulkRowEditor key={entry.id} role={role} entry={entry} number={offset + i + 1}
+                    <BulkRowEditor key={entry.id} individual={mode === 'INDIVIDUAL'} role={role} entry={entry} number={offset + i + 1}
                       issues={result?.issues.filter(issue => issue.row === offset + i + 1) ?? []}
                       onEdit={(key, value) => {
                         setEntries(entries.map(item => item !== entry ? item : {

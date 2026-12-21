@@ -8,14 +8,16 @@ import apiClient, {
 import tokenManager from '@/auth/tokenManager';
 
 export const authService = {
-  async login(identifier, password) {
+  async login(identifier, password, setup) {
     return runAuthOperation(async () => {
       tokenManager.clearToken();
 
-      const response = await csrfPost('/auth/login', {
-        identifier: identifier.trim(),
-        password,
-      });
+      const body = { identifier: identifier.trim(), password };
+      if (setup) {
+        body.newPassword = setup.newPassword;
+        if (setup.activationCode) body.activationCode = setup.activationCode;
+      }
+      const response = await csrfPost('/auth/login', body);
 
       const result = unwrapResponse(response);
 

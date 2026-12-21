@@ -76,7 +76,7 @@ public class TokenRefreshService {
                         this::invalidToken
                 );
 
-        if (!user.isActive()) {
+        if (!user.isActive() || user.requiresInitialChange()) {
 
             throw invalidToken();
         }

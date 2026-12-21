@@ -1,10 +1,10 @@
 import { Box, Button, Paper, Stack, TextField, Typography } from '@mui/material';
 import { bulkColumns } from './bulkColumns';
 
-export default function BulkRowEditor({ role, entry, number, issues, onEdit, onRemove }) {
+export default function BulkRowEditor({ role, entry, number, individual, issues, onEdit, onRemove }) {
   const fields = [
     ...bulkColumns(role),
-    { key: 'password', label: 'Initial Password', required: true },
+    ...(individual ? [{ key: 'password', label: 'Temporary password', required: true }] : []),
   ];
 
   return (
