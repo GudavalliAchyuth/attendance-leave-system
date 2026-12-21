@@ -25,7 +25,7 @@ public class TemporaryImportService {
         @Override public String toString() { return "Import[REDACTED]"; }
     }
 
-    public record Delivery(String username, String temporaryPassword, String activationCode,
+    public record Delivery(String username, String temporaryPassword,
                            Instant expiresAt) {
         @Override public String toString() { return "Delivery[REDACTED]"; }
     }
@@ -33,6 +33,9 @@ public class TemporaryImportService {
     public record Created(BulkUserService.Result result, List<Delivery> deliveries) {
         @Override public String toString() { return "Created[REDACTED]"; }
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.calibo.attendance.auth.service.EmailOtp otp;
 
     private final SecureRandom random = new SecureRandom();
     private final BulkUserService bulk;
@@ -83,6 +86,9 @@ public class TemporaryImportService {
             if (mode != Mode.INDIVIDUAL && row.password() != null && !row.password().isEmpty()) {
                 throw new BadRequestException("Clear unused individual passwords.");
             }
+            if (mode == Mode.COMMON && !com.calibo.attendance.auth.service.EmailOtp.usable(row.email())) {
+                throw new BadRequestException("Common passwords require real individual email addresses.");
+            }
             String password = switch (mode) {
                 case GENERATED -> secret();
                 case COMMON -> input.commonPassword();
@@ -105,6 +111,9 @@ public class TemporaryImportService {
     @Transactional(rollbackFor = Exception.class)
     public Created confirm(Import input) {
         var request = prepare(input);
+        if (mode(input) == Mode.COMMON && (otp == null || !otp.ready())) {
+            throw new BadRequestException("Configure email OTP before using a common password.");
+        }
         var result = bulk.confirm(request);
         if (result.invalid() > 0) return new Created(result, List.of());
         if (result.created() != request.rows().size()) throw new IllegalStateException("Incomplete import.");
@@ -112,10 +121,9 @@ public class TemporaryImportService {
         List<Delivery> deliveries = new ArrayList<>();
         for (Row row : request.rows()) {
             User user = users.findByUsernameIgnoreCase(row.username().strip()).orElseThrow();
-            String code = mode(input) == Mode.COMMON ? secret() : null;
-            user.beginInitialSetup(expiry, code == null ? null : passwords.encode(code));
+            user.beginInitialSetup(expiry, mode(input) == Mode.COMMON);
             deliveries.add(new Delivery(user.getUsername(),
-                    mode(input) == Mode.GENERATED ? row.password() : null, code, expiry));
+                    mode(input) == Mode.GENERATED ? row.password() : null, expiry));
         }
         return new Created(result, List.copyOf(deliveries));
     }
@@ -133,8 +141,37 @@ public class TemporaryImportService {
         String replacement = secret();
         Instant expiry = clock.instant().plus(24, ChronoUnit.HOURS);
         user.setPasswordHash(passwords.encode(replacement));
-        user.beginInitialSetup(expiry, null);
-        return new Delivery(user.getUsername(), replacement, null, expiry);
+        user.beginInitialSetup(expiry, false);
+        return new Delivery(user.getUsername(), replacement, expiry);
+    }
+
+    public record Approval(String email, String replacement) {
+        @Override public String toString() { return "Approval[redacted]"; }
+    }
+
+    @Transactional
+    public void approve(long id, Approval input) {
+        auth.requireAdmin();
+        auth.requirePermission(Permission.USER_CREATE);
+        User u = users.findByIdForUpdate(id).orElseThrow(TemporaryImportService::unavailable);
+        if (!u.isActive() || (u.getRole() != Role.LEARNER && u.getRole() != Role.TRAINER)) throw unavailable();
+        auth.requirePermission(u.getRole() == Role.LEARNER ? Permission.LEARNER_CREATE : Permission.TRAINER_CREATE);
+        if (!otp.ready()) throw new BadRequestException("Configure email delivery first.");
+        if (input == null || !u.getEmail().equals(input.email()) ||
+                !com.calibo.attendance.auth.service.EmailOtp.usable(u.getEmail())) {
+            throw new BadRequestException("Check the registered email and refresh the account.");
+        }
+        if (input.replacement() != null) {
+            if (!u.requiresInitialChange() || !u.requiresEmailOtp()) {
+                throw new BadRequestException("Only pending shared-password accounts can be renewed.");
+            }
+            u.setPasswordHash(passwords.encode(input.replacement()));
+            u.beginInitialSetup(clock.instant().plus(24, ChronoUnit.HOURS), true);
+        } else if (u.requiresInitialChange() && !u.initialPasswordValidAt(clock.instant())) {
+            throw new BadRequestException("Temporary password expired. Renew it before first sign-in.");
+        }
+        otp.revoke(id);
+        u.approveOtpEmail();
     }
 
     private static BadRequestException unavailable() {

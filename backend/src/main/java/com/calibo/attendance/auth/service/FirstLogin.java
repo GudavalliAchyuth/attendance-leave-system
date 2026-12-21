@@ -18,17 +18,19 @@ public final class FirstLogin {
     }
 
     // Called only after authentication, inside the locked login transaction.
-    static void complete(User user, LoginRequest input, PasswordService passwords, Instant now) {
+    static void complete(User user, LoginRequest input, PasswordService passwords, Instant now, EmailOtp otp) {
         if (!user.initialPasswordValidAt(now)) {
             throw new UnauthorizedException("Invalid or expired sign-in details");
         }
-        boolean shared = user.requiresActivationCode();
+        boolean shared = user.requiresEmailOtp();
         if (input.newPassword() == null) throw new Required(shared);
-        if (shared && !passwords.matches(input.activationCode(), user.activationDigest())) {
+        if (shared) {
+            otp.verify(user, true, input.emailOtp());
+        } else if (input.emailOtp() != null) {
             throw new UnauthorizedException("Invalid or expired sign-in details");
         }
         String replacement = input.newPassword();
-        if (replacement.equals(input.password()) || (shared && replacement.equals(input.activationCode()))) {
+        if (replacement.equals(input.password())) {
             throw new BadRequestException("Choose a different personal password.");
         }
         user.finishInitialSetup(passwords.encode(replacement));

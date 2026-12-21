@@ -44,10 +44,9 @@ function checkDeliveries(deliveries, rows, mode) {
   for (const item of deliveries) {
     if (!expected.delete(item?.username?.toLowerCase()) ||
         !Number.isFinite(Date.parse(item.expiresAt))) throw error;
-    const secret = mode === 'COMMON' ? item.activationCode : item.temporaryPassword;
-    if ((mode !== 'COMMON' && item.activationCode != null) ||
-        (mode !== 'GENERATED' && item.temporaryPassword != null)) throw error;
-    if (mode !== 'INDIVIDUAL') {
+    const secret = item.temporaryPassword;
+    if (mode !== 'GENERATED' && secret != null) throw error;
+    if (mode === 'GENERATED') {
       if (typeof secret !== 'string' || !secret.trim() || unique.has(secret)) throw error;
       unique.add(secret);
     }

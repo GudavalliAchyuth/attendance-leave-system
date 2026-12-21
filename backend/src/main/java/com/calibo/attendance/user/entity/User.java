@@ -79,30 +79,41 @@ public class User {
     @Column(name = "initial_password_expires_at")
     private Instant initialPasswordExpiresAt;
 
-    @Column(name = "activation_code_hash", length = 255)
-    private String activationCodeHash;
+    @Column(name = "first_login_email_required", nullable = false)
+    private boolean firstLoginEmailRequired;
+
+    @Column(name = "otp_email")
+    private String otpEmail;
+
+    public boolean emailLoginEnabled() {
+        return email != null && email.equals(otpEmail) && (role == Role.LEARNER || role == Role.TRAINER);
+    }
+
+    public void approveOtpEmail() {
+        if (role != Role.LEARNER && role != Role.TRAINER) throw new IllegalStateException();
+        otpEmail = email;
+    }
 
     public boolean requiresInitialChange() { return initialPasswordExpiresAt != null; }
 
-    public boolean requiresActivationCode() { return activationCodeHash != null; }
+    public boolean requiresEmailOtp() { return firstLoginEmailRequired; }
 
     public boolean initialPasswordValidAt(Instant now) {
         return requiresInitialChange() && now.isBefore(initialPasswordExpiresAt);
     }
 
-    public String activationDigest() { return activationCodeHash; }
-
-    public void beginInitialSetup(Instant expiry, String digest) {
+    public void beginInitialSetup(Instant expiry, boolean shared) {
         if (role == Role.ADMIN || lastLoginAt != null) {
             throw new IllegalStateException("Only unused non-admin accounts can be enrolled.");
         }
         initialPasswordExpiresAt = java.util.Objects.requireNonNull(expiry);
-        activationCodeHash = digest;
+        firstLoginEmailRequired = shared;
+        otpEmail = shared ? email : null;
     }
 
     public void finishInitialSetup(String encodedPassword) {
         setPasswordHash(encodedPassword);
-        activationCodeHash = null;
+        firstLoginEmailRequired = false;
         initialPasswordExpiresAt = null;
     }
 
@@ -167,6 +178,7 @@ public class User {
     }
 
     public void setEmail(String email) {
+        if (!java.util.Objects.equals(this.email, email)) otpEmail = null;
         this.email = email;
     }
 

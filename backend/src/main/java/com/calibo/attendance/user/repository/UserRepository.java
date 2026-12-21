@@ -140,6 +140,14 @@ public interface UserRepository
             Pageable pageable
     );
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.email) = lower(:email)")
+    Optional<User> lockByEmail(@Param("email") String email);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where lower(u.username) = lower(:name)")
+    Optional<User> lockByUsername(@Param("name") String name);
+
     // Lock user record during sensitive updates
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

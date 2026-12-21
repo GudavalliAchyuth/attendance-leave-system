@@ -43,7 +43,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import AccountFormDialog from '@/features/users/AccountFormDialog';
 
 import accountService from '@/services/accountService';
-import { getErrorMessage } from '@/api/apiClient';
+import apiClient, { getErrorMessage } from '@/api/apiClient';
 
 import {
   Dialog,
@@ -53,6 +53,49 @@ import {
 } from '@mui/material';
 
 const BulkImportDialog = lazy(() => import('./bulk/BulkImportDialog'));
+
+function ApproveEmail({ user }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [replacement, setReplacement] = useState('');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+
+  async function approve() {
+    if (busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      await apiClient.post('/users/bulk/temporary/' + user.id + '/approve-email', {
+        email: user.email, replacement: replacement || null,
+      });
+      setDone(true);
+      setOpen(false);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setReplacement('');
+      setBusy(false);
+    }
+  }
+
+  if (done) return <Alert severity="success">Email approved. The user can request an OTP at sign-in.</Alert>;
+  if (!open) return <Button variant="outlined" onClick={() => setOpen(true)}>Set up email OTP</Button>;
+  return (
+    <Stack spacing={2}>
+      <Alert severity="warning" sx={{ overflowWrap: 'anywhere' }}>
+        Confirm that {user.email} belongs to {user.username}. Anyone with access to this inbox
+        can sign in after initial setup. Approving it cancels outstanding OTPs.
+      </Alert>
+      <TextField label="Replacement temporary password (optional)" autoComplete="new-password"
+        type="password" disabled={busy} value={replacement} onChange={e => setReplacement(e.target.value)}
+        helperText="Only for pending shared-password accounts. A new password is valid for 24 hours. Leave blank to keep the current password." />
+      {error && <Alert severity="error">{error}</Alert>}
+      <Button disabled={busy} variant="contained" onClick={approve}>I verified this inbox. Approve email</Button>
+      <Button disabled={busy} onClick={() => { setOpen(false); setReplacement(''); setError(''); }}>Cancel</Button>
+    </Stack>
+  );
+}
 
 function AccountDetailsDialog({
   account,
@@ -138,6 +181,7 @@ function AccountDetailsDialog({
               </Typography>
             </Box>
           ))}
+          {account.user?.active && <ApproveEmail user={account.user} />}
         </Stack>
       </DialogContent>
 
