@@ -69,21 +69,22 @@ class TemporaryImportTest {
         assertTrue(user.requiresInitialChange());
     }
 
-    @Test void sharedNeedsPersonalCodeAndNewPassword() {
+    @Test void sharedNeedsSetupTokenAndNewPassword() {
         var delivery = issue(Mode.COMMON);
         assertNull(delivery.temporaryPassword());
         assertTrue(user.emailLoginEnabled());
         var challenge = assertThrows(FirstLogin.Required.class, () -> FirstLogin.complete(
                 user, new LoginRequest("sample", temporary), passwords, now, otp));
         assertTrue(challenge.codeRequired);
-        doThrow(new EmailOtp.Rejected()).when(otp).verify(user, true, "000000");
+        assertEquals("sa***@school.invalid.local", challenge.maskedEmail);
         assertThrows(EmailOtp.Rejected.class, () -> FirstLogin.complete(user,
                 new LoginRequest("sample", temporary, personal, "000000"), passwords, now, otp));
         assertThrows(BadRequestException.class, () -> FirstLogin.complete(user,
-                new LoginRequest("sample", temporary, temporary, "111111"), passwords, now, otp));
+                new LoginRequest("sample", temporary, temporary, null, "test-grant"), passwords, now, otp));
         assertTrue(user.requiresInitialChange());
-        var input = new LoginRequest("sample", temporary, personal, "111111");
+        var input = new LoginRequest("sample", temporary, personal, null, "test-grant");
         FirstLogin.complete(user, input, passwords, now, otp);
+        verify(otp, times(2)).consumeSetup(user, "test-grant");
         assertFalse(user.requiresInitialChange());
         assertFalse(user.requiresEmailOtp());
         assertTrue(passwords.matches(personal, user.getPasswordHash()));

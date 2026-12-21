@@ -107,7 +107,7 @@ public class EmailOtp {
         if (!eligible(u, first) || code == null || !code.matches("[0-9]{6}")) throw new Rejected();
         var matches = db.query("""
                 UPDATE public.email_otp SET attempts = attempts + 1
-                WHERE user_id = ? AND attempts < 5 AND digest IS NOT NULL
+                WHERE user_id = ? AND nonce NOT LIKE 'setup:%' AND attempts < 5 AND digest IS NOT NULL
                   AND issued_at > clock_timestamp()-interval '5 minutes'
                 RETURNING digest, nonce
                 """, (rs, n) -> MessageDigest.isEqual(
@@ -115,6 +115,36 @@ public class EmailOtp {
                         digest(u, first, rs.getString(2), code).getBytes(StandardCharsets.US_ASCII)), u.getId());
         if (matches.isEmpty() || !matches.getFirst()) throw new Rejected();
         db.update("UPDATE public.email_otp SET digest = NULL WHERE user_id = ?", u.getId());
+    }
+
+    // Only one challenge per account. Replace the consumed OTP with a scoped
+    // grant. Keep issued_at and sends intact so resend limits remain in force.
+    String exchange(User user, String code) {
+        verify(user, true, code);
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = HexFormat.of().formatHex(bytes);
+        String marker = "setup:" + clock.instant().plusSeconds(300).getEpochSecond();
+        int count = db.update("UPDATE public.email_otp SET nonce=?, digest=? WHERE user_id=?",
+                marker, digest(user, true, marker, token), user.getId());
+        if (count != 1) throw new Rejected();
+        return token;
+    }
+
+    // The caller holds the same user lock used for issuance and verification.
+    void consumeSetup(User user, String token) {
+        if (!eligible(user, true) || token == null || !token.matches("[0-9a-f]{64}")) throw new Rejected();
+        var valid = db.query("""
+                SELECT nonce, digest FROM public.email_otp
+                WHERE user_id=? AND nonce LIKE 'setup:%' AND digest IS NOT NULL FOR UPDATE
+                """, (rs, row) -> {
+                    String marker = rs.getString(1);
+                    return clock.instant().getEpochSecond() < Long.parseLong(marker.substring(6))
+                            && MessageDigest.isEqual(rs.getString(2).getBytes(StandardCharsets.US_ASCII),
+                            digest(user, true, marker, token).getBytes(StandardCharsets.US_ASCII));
+                }, user.getId());
+        if (valid.isEmpty() || !valid.getFirst()) throw new Rejected();
+        revoke(user.getId());
     }
 
     private String digest(User u, boolean first, String nonce, String code) {

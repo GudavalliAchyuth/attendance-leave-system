@@ -44,7 +44,8 @@ public class AuthController {
             com.calibo.attendance.auth.service.FirstLogin.Required problem) {
         java.util.Map<String, Object> data = java.util.Map.of(
                 "code", "PASSWORD_CHANGE_REQUIRED",
-                "emailOtpRequired", problem.codeRequired);
+                "emailOtpRequired", problem.codeRequired,
+                "maskedEmail", problem.maskedEmail);
         return ResponseEntity.status(409).cacheControl(CacheControl.noStore())
                 .body(new ApiResponse<>(false, "Choose a personal password.", data,
                         java.time.Instant.now()));
@@ -102,8 +103,26 @@ public class AuthController {
 
     @PostMapping(value="/email/request", consumes=MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Void> requestOtp(@Valid @RequestBody Send request) {
-        authService.requestOtp(request.identifier().strip(), request.firstLogin());
+        if (request.firstLogin()) throw new EmailOtp.Rejected();
+        authService.requestOtp(request.identifier().strip());
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(value="/email/first/request", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> requestFirstOtp(@Valid @RequestBody LoginRequest request) {
+        authService.requestFirstOtp(request);
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    public record Setup(String setupToken) {
+        @Override public String toString() { return "Setup[redacted]"; }
+    }
+
+    @PostMapping(value="/email/first/verify", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<Setup>> verifyFirstOtp(@Valid @RequestBody LoginRequest request) {
+        String token = authService.verifyFirstOtp(request);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.success("Email verified.", new Setup(token)));
     }
 
     @PostMapping(value="/email/login", consumes=MediaType.APPLICATION_JSON_VALUE)

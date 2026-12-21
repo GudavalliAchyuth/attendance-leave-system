@@ -15,7 +15,7 @@ export const authService = {
       const body = { identifier: identifier.trim(), password };
       if (setup) {
         body.newPassword = setup.newPassword;
-        if (setup.emailOtp) body.emailOtp = setup.emailOtp;
+        if (setup.setupToken) body.setupToken = setup.setupToken;
       }
       const response = setup?.emailOnly
         ? await csrfPost('/auth/email/login', { email: identifier.trim(), code: setup.emailOtp })

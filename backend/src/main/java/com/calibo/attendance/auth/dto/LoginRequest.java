@@ -23,9 +23,14 @@ public record LoginRequest(
         )
         String password,
         @Size(max = 128) String newPassword,
-        @Size(max = 6) String emailOtp
+        @Size(max = 6) String emailOtp,
+        @Size(max = 64) String setupToken
 
 ) {
+    public LoginRequest(String identifier, String password, String newPassword, String emailOtp) {
+        this(identifier, password, newPassword, emailOtp, null);
+    }
+
     public LoginRequest(String identifier, String password) {
         this(identifier, password, null, null);
     }

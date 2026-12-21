@@ -103,6 +103,24 @@ public class AuthService {
     @Transactional(noRollbackFor = EmailOtp.Rejected.class)
     public LoginResult login(LoginRequest request) {
 
+        User user = authenticateLocked(request);
+        // The password has just been checked again under the user row lock.
+        if (user.requiresInitialChange()) {
+            FirstLogin.complete(user, request, passwordService, clock.instant(), otp);
+        } else {
+            if (request.newPassword() != null || request.emailOtp() != null || request.setupToken() != null) {
+                throw invalidCredentials();
+            }
+            upgradePasswordIfRequired(user, request.password());
+        }
+
+        return issueSession(user);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private EmailOtp otp;
+
+    private User authenticateLocked(LoginRequest request) {
         Objects.requireNonNull(
                 request,
                 "Login request is required"
@@ -159,24 +177,32 @@ public class AuthService {
             throw invalidCredentials();
         }
 
-        // The password has just been checked again under the user row lock.
-        if (user.requiresInitialChange()) {
-            FirstLogin.complete(user, request, passwordService, clock.instant(), otp);
-        } else {
-            if (request.newPassword() != null || request.emailOtp() != null) {
-                throw invalidCredentials();
-            }
-            upgradePasswordIfRequired(user, request.password());
-        }
-
-        return issueSession(user);
+        return user;
     }
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private EmailOtp otp;
+    public void requestOtp(String email) {
+        otp.enqueue(email, false);
+    }
 
-    public void requestOtp(String identifier, boolean first) {
-        otp.enqueue(identifier, first);
+    private User pendingUser(LoginRequest request) {
+        User user = authenticateLocked(request);
+        if (!user.requiresEmailOtp() || !user.initialPasswordValidAt(clock.instant())
+                || !user.emailLoginEnabled() || !otp.ready() || !EmailOtp.usable(user.getEmail())
+                || request.newPassword() != null || request.setupToken() != null) {
+            throw new EmailOtp.Rejected();
+        }
+        return user;
+    }
+
+    @Transactional
+    public void requestFirstOtp(LoginRequest request) {
+        User user = pendingUser(request);
+        otp.enqueue(user.getEmail(), true);
+    }
+
+    @Transactional(noRollbackFor = EmailOtp.Rejected.class)
+    public String verifyFirstOtp(LoginRequest request) {
+        return otp.exchange(pendingUser(request), request.emailOtp());
     }
 
     @Transactional(noRollbackFor = EmailOtp.Rejected.class)
