@@ -1,5 +1,7 @@
 package com.calibo.attendance.auth.controller;
 
+import com.calibo.attendance.auth.service.EmailOtp;
+import jakarta.validation.constraints.*;
 import com.calibo.attendance.auth.dto.LoginRequest;
 import com.calibo.attendance.auth.dto.LoginResponse;
 import com.calibo.attendance.auth.dto.TokenResponse;
@@ -42,7 +44,7 @@ public class AuthController {
             com.calibo.attendance.auth.service.FirstLogin.Required problem) {
         java.util.Map<String, Object> data = java.util.Map.of(
                 "code", "PASSWORD_CHANGE_REQUIRED",
-                "activationCodeRequired", problem.codeRequired);
+                "emailOtpRequired", problem.codeRequired);
         return ResponseEntity.status(409).cacheControl(CacheControl.noStore())
                 .body(new ApiResponse<>(false, "Choose a personal password.", data,
                         java.time.Instant.now()));
@@ -87,9 +89,34 @@ public class AuthController {
     public ResponseEntity<ApiResponse<LoginResponse>> login(
             @Valid @RequestBody LoginRequest request) {
 
-        LoginResult result =
-                authService.login(request);
+        return session(authService.login(request));
+    }
 
+    public record Send(@NotBlank @Size(max=255) String identifier, boolean firstLogin) {
+        @Override public String toString() { return "Send[redacted]"; }
+    }
+    public record Verify(@NotBlank @Email @Size(max=255) String email,
+                         @NotBlank @Pattern(regexp="[0-9]{6}") String code) {
+        @Override public String toString() { return "Verify[redacted]"; }
+    }
+
+    @PostMapping(value="/email/request", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> requestOtp(@Valid @RequestBody Send request) {
+        authService.requestOtp(request.identifier().strip(), request.firstLogin());
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping(value="/email/login", consumes=MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<LoginResponse>> emailLogin(@Valid @RequestBody Verify request) {
+        return session(authService.emailLogin(request.email(), request.code()));
+    }
+
+    @org.springframework.web.bind.annotation.ExceptionHandler(EmailOtp.Rejected.class)
+    public ResponseEntity<Void> rejected() {
+        return ResponseEntity.status(401).cacheControl(CacheControl.noStore()).build();
+    }
+
+    private ResponseEntity<ApiResponse<LoginResponse>> session(LoginResult result) {
         ResponseCookie refreshCookie =
                 refreshCookieService.createRefreshCookie(
                         result.refreshToken()

@@ -30,13 +30,20 @@ class TemporaryImportTest {
     private final AuthorizationService auth = mock(AuthorizationService.class);
     private final TemporaryImportService service = new TemporaryImportService(
             bulk, users, passwords, auth, Clock.fixed(now, ZoneOffset.UTC));
-    private final User user = new User("sample", "sample@example.test", "unused",
+    private final User user = new User("sample", "sample@school.invalid.local", "unused",
             "Demo Account", null, Role.LEARNER);
+    private final EmailOtp otp = mock(EmailOtp.class);
+
+    @org.junit.jupiter.api.BeforeEach void setup() {
+        when(otp.ready()).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "otp", otp);
+    }
+
     private final String temporary = "Example!ForTests123";
     private final String personal = "Different!ForTests456";
 
     private TemporaryImportService.Import request(Mode mode) {
-        var row = new BulkUserService.Row("sample", "sample@example.test",
+        var row = new BulkUserService.Row("sample", "sample@school.invalid.local",
                 mode == Mode.INDIVIDUAL ? temporary : "", "Demo Account", "", "LRN110",
                 "", "2026-12-20");
         return new TemporaryImportService.Import("LEARNER", List.of(row), mode,
@@ -56,7 +63,7 @@ class TemporaryImportTest {
     @Test void generatedByDefault() {
         var delivery = issue(null);
         assertTrue(passwords.matches(delivery.temporaryPassword(), user.getPasswordHash()));
-        assertNull(delivery.activationCode());
+
         assertFalse(delivery.toString().contains(delivery.temporaryPassword()));
         assertEquals(now.plusSeconds(86400), delivery.expiresAt());
         assertTrue(user.requiresInitialChange());
@@ -65,32 +72,33 @@ class TemporaryImportTest {
     @Test void sharedNeedsPersonalCodeAndNewPassword() {
         var delivery = issue(Mode.COMMON);
         assertNull(delivery.temporaryPassword());
-        assertNotEquals(user.activationDigest(), delivery.activationCode());
+        assertTrue(user.emailLoginEnabled());
         var challenge = assertThrows(FirstLogin.Required.class, () -> FirstLogin.complete(
-                user, new LoginRequest("sample", temporary), passwords, now));
+                user, new LoginRequest("sample", temporary), passwords, now, otp));
         assertTrue(challenge.codeRequired);
-        assertThrows(UnauthorizedException.class, () -> FirstLogin.complete(user,
-                new LoginRequest("sample", temporary, personal, "wrong"), passwords, now));
+        doThrow(new EmailOtp.Rejected()).when(otp).verify(user, true, "000000");
+        assertThrows(EmailOtp.Rejected.class, () -> FirstLogin.complete(user,
+                new LoginRequest("sample", temporary, personal, "000000"), passwords, now, otp));
         assertThrows(BadRequestException.class, () -> FirstLogin.complete(user,
-                new LoginRequest("sample", temporary, temporary, delivery.activationCode()), passwords, now));
+                new LoginRequest("sample", temporary, temporary, "111111"), passwords, now, otp));
         assertTrue(user.requiresInitialChange());
-        var input = new LoginRequest("sample", temporary, personal, delivery.activationCode());
-        FirstLogin.complete(user, input, passwords, now);
+        var input = new LoginRequest("sample", temporary, personal, "111111");
+        FirstLogin.complete(user, input, passwords, now, otp);
         assertFalse(user.requiresInitialChange());
-        assertNull(user.activationDigest());
+        assertFalse(user.requiresEmailOtp());
         assertTrue(passwords.matches(personal, user.getPasswordHash()));
         assertFalse(passwords.matches(temporary, user.getPasswordHash()));
-        assertThrows(UnauthorizedException.class, () -> FirstLogin.complete(user, input, passwords, now));
+        assertThrows(UnauthorizedException.class, () -> FirstLogin.complete(user, input, passwords, now, otp));
     }
 
     @Test void individualExpiresAtBoundaryAndRejectsWeakReplacement() {
         var delivery = issue(Mode.INDIVIDUAL);
         assertNull(delivery.temporaryPassword());
-        assertFalse(user.requiresActivationCode());
+        assertFalse(user.requiresEmailOtp());
         assertThrows(BadRequestException.class, () -> FirstLogin.complete(user,
-                new LoginRequest("sample", temporary, "abc", null), passwords, now));
+                new LoginRequest("sample", temporary, "abc", null), passwords, now, otp));
         assertThrows(UnauthorizedException.class, () -> FirstLogin.complete(user,
-                new LoginRequest("sample", temporary, personal, null), passwords, delivery.expiresAt()));
+                new LoginRequest("sample", temporary, personal, null), passwords, delivery.expiresAt(), otp));
     }
 
     @Test void recoveryRestrictedToPendingAccounts() {
@@ -98,7 +106,7 @@ class TemporaryImportTest {
         assertThrows(BadRequestException.class, () -> service.reissue(7L));
         issue(Mode.COMMON);
         var reset = service.reissue(7L);
-        assertFalse(user.requiresActivationCode());
+        assertFalse(user.requiresEmailOtp());
         assertFalse(passwords.matches(temporary, user.getPasswordHash()));
         assertTrue(passwords.matches(reset.temporaryPassword(), user.getPasswordHash()));
     }
@@ -113,6 +121,13 @@ class TemporaryImportTest {
         service.preview(request(Mode.COMMON));
         verify(bulk).preview(any());
         verifyNoInteractions(users);
+    }
+
+    @Test void sharedModeFailsClosed() {
+        assertFalse(EmailOtp.usable("a@example.com"));
+        when(otp.ready()).thenReturn(false);
+        assertThrows(BadRequestException.class, () -> service.confirm(request(Mode.COMMON)));
+        verifyNoInteractions(users, bulk);
     }
 
     @Test void nonAdminRejectedBeforeImport() {

@@ -35,7 +35,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 
 import { useAuth } from '@/context/AuthContext';
-import { getErrorMessage } from '@/api/apiClient';
+import { csrfPost, getErrorMessage } from '@/api/apiClient';
 
 const loginSchema = z.object({
   identifier: z
@@ -73,6 +73,70 @@ function passwordProblem(password, confirmation, current, code) {
   return password === confirmation ? '' : 'The passwords do not match.';
 }
 
+function EmailCode({ identifier, firstLogin, code, setCode, busy }) {
+  const [status, setStatus] = useState('');
+  const [sending, setSending] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  async function send() {
+    if (sending || cooldown || !identifier.trim()) return;
+    setSending(true);
+    setCode('');
+    try {
+      await csrfPost('/auth/email/request', { identifier: identifier.trim(), firstLogin });
+      setStatus('If eligible, check your inbox and spam folder. The OTP expires in 5 minutes. You can resend after 60 seconds.');
+      setCooldown(true);
+      setTimeout(() => setCooldown(false), 60000);
+    } catch {
+      setStatus('Unable to request an OTP. Try again later.');
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <Stack spacing={1.5}>
+      <Button type="button" variant="outlined" disabled={busy || sending || cooldown || !identifier.trim()}
+        onClick={send}>{sending ? 'Requesting…' : cooldown ? 'Check your email' : 'Send email OTP'}</Button>
+      {status && <Typography variant="body2" role="status">{status}</Typography>}
+      <TextField label="Email OTP" required fullWidth autoComplete="one-time-code"
+        disabled={busy || sending} value={code} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6 } }} />
+    </Stack>
+  );
+}
+
+function EmailLogin({ onBack, onLogin }) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || code.length !== 6) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onLogin(email.trim(), code);
+    } catch {
+      setError('Unable to sign in. Check your latest OTP or use your password.');
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Stack component="form" spacing={2} onSubmit={submit}>
+      <Typography variant="h6">Sign in with email OTP</Typography>
+      <Typography variant="body2">For enrolled learners and trainers. For first sign-in, use your temporary password.</Typography>
+      {error && <Alert severity="error">{error}</Alert>}
+      <TextField label="Registered email" type="email" autoComplete="email" required disabled={busy}
+        value={email} onChange={e => { setEmail(e.target.value); setCode(''); }} />
+      <EmailCode key={email} identifier={email} firstLogin={false} code={code} setCode={setCode} busy={busy} />
+      <Button type="submit" variant="contained" disabled={busy || code.length !== 6}>Sign in</Button>
+      <Button type="button" onClick={onBack} disabled={busy}>Use password instead</Button>
+    </Stack>
+  );
+}
+
 function FirstLoginForm({ challenge, onBack, onComplete }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -85,12 +149,12 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
   async function submit(event) {
     event.preventDefault();
     if (pending.current) return;
-    const activationCode = code.trim();
-    if (challenge.codeRequired && !activationCode) {
-      setError('Enter the private activation code from your administrator.');
+    const emailOtp = code.trim();
+    if (challenge.codeRequired && !/^[0-9]{6}$/.test(emailOtp)) {
+      setError('Enter the six digits from your email.');
       return;
     }
-    const issue = passwordProblem(password, confirmation, challenge.password, activationCode);
+    const issue = passwordProblem(password, confirmation, challenge.password, emailOtp);
     if (issue) {
       setError(issue);
       return;
@@ -103,13 +167,13 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
     try {
       await onComplete({
         newPassword: password,
-        ...(challenge.codeRequired ? { activationCode } : {}),
+        ...(challenge.codeRequired ? { emailOtp } : {}),
       });
     } catch (failure) {
       if (failure.response?.status === 401) {
         setCode('');
         setError(challenge.codeRequired
-          ? 'Check your private code. If your temporary sign-in expired, ask your administrator for a new password.'
+          ? 'Check the latest email OTP. If your temporary sign-in expired, ask your administrator for a new password.'
           : 'Your temporary sign-in is invalid or expired. Ask your administrator for a new password.');
       } else if (!failure.response || failure.response.status >= 500) {
         setError('Could not confirm the change. Go back and try signing in with your new password before trying again.');
@@ -136,10 +200,7 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
         <input type="hidden" name="username" autoComplete="username" value={challenge.identifier} />
         {error && <Alert severity="error">{error}</Alert>}
         {challenge.codeRequired && (
-          <TextField label="Private activation code" type="password" required fullWidth
-            autoComplete="one-time-code" autoFocus disabled={busy} value={code}
-            onChange={e => setCode(e.target.value)}
-            helperText="Use the individual code your administrator sent you." />
+          <EmailCode identifier={challenge.identifier} firstLogin code={code} setCode={setCode} busy={busy} />
         )}
         <TextField label="New password" type={show ? 'text' : 'password'}
           required fullWidth disabled={busy} autoFocus={!challenge.codeRequired}
@@ -179,6 +240,7 @@ export default function LoginPage() {
     initializing,
   } = useAuth();
 
+  const [emailMode, setEmailMode] = useState(false);
   const [challenge, setChallenge] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -211,11 +273,11 @@ export default function LoginPage() {
     } catch (error) {
       const detail = error.response?.data?.data;
       if (error.response?.status === 409 && detail?.code === 'PASSWORD_CHANGE_REQUIRED' &&
-          typeof detail.activationCodeRequired === 'boolean') {
+          typeof detail.emailOtpRequired === 'boolean') {
         setChallenge({
           identifier: values.identifier,
           password: values.password,
-          codeRequired: detail.activationCodeRequired,
+          codeRequired: detail.emailOtpRequired,
         });
         setShowPassword(false);
         reset();
@@ -295,7 +357,12 @@ export default function LoginPage() {
               </Typography>
             </Box>
 
-            {challenge ? (
+            {emailMode ? (
+              <EmailLogin onBack={() => setEmailMode(false)} onLogin={async (email, emailOtp) => {
+                const account = await login(email, null, { emailOnly: true, emailOtp });
+                navigate(dashboardPath(account.role), { replace: true });
+              }} />
+            ) : challenge ? (
               <FirstLoginForm challenge={challenge} onComplete={finishSetup}
                 onBack={() => {
                   reset({ identifier: challenge.identifier, password: '' });
@@ -415,6 +482,10 @@ export default function LoginPage() {
                       ) : (
                         'Sign in'
                       )}
+                    </Button>
+                    <Button type="button" variant="outlined" disabled={isSubmitting}
+                      onClick={() => { reset(); setServerError(''); setEmailMode(true); }}>
+                      Sign in with email OTP
                     </Button>
                   </Stack>
                 </Box>

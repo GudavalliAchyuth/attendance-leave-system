@@ -30,6 +30,13 @@ public class TemporaryImportController {
                         ? "Accounts created." : "Correct the highlighted rows.", result));
     }
 
+    @PostMapping("/{userId}/approve-email")
+    public ResponseEntity<Void> approve(@PathVariable("userId") long userId,
+            @RequestBody TemporaryImportService.Approval input) {
+        service.approve(userId, input);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
     @PostMapping("/{userId}/reissue")
     public ResponseEntity<ApiResponse<TemporaryImportService.Delivery>> reissue(
             @PathVariable("userId") long userId) {

@@ -100,7 +100,7 @@ public class AuthService {
      * Authenticates a user and issues access
      * and refresh tokens.
      */
-    @Transactional
+    @Transactional(noRollbackFor = EmailOtp.Rejected.class)
     public LoginResult login(LoginRequest request) {
 
         Objects.requireNonNull(
@@ -161,14 +161,34 @@ public class AuthService {
 
         // The password has just been checked again under the user row lock.
         if (user.requiresInitialChange()) {
-            FirstLogin.complete(user, request, passwordService, clock.instant());
+            FirstLogin.complete(user, request, passwordService, clock.instant(), otp);
         } else {
-            if (request.newPassword() != null || request.activationCode() != null) {
+            if (request.newPassword() != null || request.emailOtp() != null) {
                 throw invalidCredentials();
             }
             upgradePasswordIfRequired(user, request.password());
         }
 
+        return issueSession(user);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private EmailOtp otp;
+
+    public void requestOtp(String identifier, boolean first) {
+        otp.enqueue(identifier, first);
+    }
+
+    @Transactional(noRollbackFor = EmailOtp.Rejected.class)
+    public LoginResult emailLogin(String email, String code) {
+        User user = userRepository.lockByEmail(email.strip())
+                .orElseThrow(EmailOtp.Rejected::new);
+        if (!email.strip().equalsIgnoreCase(user.getEmail())) throw new EmailOtp.Rejected();
+        otp.verify(user, false, code);
+        return issueSession(user);
+    }
+
+    private LoginResult issueSession(User user) {
         user.setLastLoginAt(
                 clock.instant()
         );

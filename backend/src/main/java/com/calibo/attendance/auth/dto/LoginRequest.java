@@ -23,7 +23,7 @@ public record LoginRequest(
         )
         String password,
         @Size(max = 128) String newPassword,
-        @Size(max = 128) String activationCode
+        @Size(max = 6) String emailOtp
 
 ) {
     public LoginRequest(String identifier, String password) {

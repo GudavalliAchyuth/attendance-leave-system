@@ -21,7 +21,18 @@ function DeliveryDialog({ deliveries, mode, onDone, small }) {
   const [visible, setVisible] = useState(null);
   const [saved, setSaved] = useState(false);
   const common = mode === 'COMMON';
-  const label = common ? 'activation code' : 'temporary password';
+  const label = 'temporary password';
+  if (common) return (
+    <Dialog open fullWidth maxWidth="sm" onClose={onDone}>
+      <DialogTitle>{deliveries.length} accounts created</DialogTitle>
+      <DialogContent>
+        Share the temporary password privately. Each person requests an email OTP at first sign-in
+        and chooses a new password. No email has been sent yet.
+        The temporary password expires on {new Date(deliveries[0].expiresAt).toLocaleString()} (local time).
+      </DialogContent>
+      <DialogActions><Button variant="contained" onClick={onDone}>Done</Button></DialogActions>
+    </Dialog>
+  );
   return (
     <Dialog open fullScreen={small} fullWidth maxWidth="sm" aria-labelledby="delivery-title"
       onClose={() => setVisible(null)}>
@@ -33,9 +44,7 @@ function DeliveryDialog({ deliveries, mode, onDone, small }) {
             They expire on {new Date(deliveries[0].expiresAt).toLocaleString()} (local time).
           </Alert>
           <Typography variant="body2">
-            {common
-              ? 'Verify each recipient and send only their own code privately, separately from the common password.'
-              : 'Verify each recipient and share only their own temporary password privately.'}
+            Verify each recipient and share only their own temporary password privately.
             {' '}Each person must set a new password at first sign-in. No emails were sent.
           </Typography>
           {deliveries.map(item => (
@@ -50,7 +59,7 @@ function DeliveryDialog({ deliveries, mode, onDone, small }) {
               </Stack>
               {visible === item.username && (
                 <Box component="code" dir="ltr" sx={{ userSelect: 'all', overflowWrap: 'anywhere' }}>
-                  {common ? item.activationCode : item.temporaryPassword}
+                  {item.temporaryPassword}
                 </Box>
               )}
             </Box>
@@ -270,7 +279,7 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
               <Alert severity="success">
                 {entries.length} validated. No accounts created yet. Review the list before confirming.
                 {' '}{modes[mode]} · 24-hour expiry · Password change required at first sign-in.
-                {mode === 'COMMON' && ' Each account also receives its own activation code.'}
+                {mode === 'COMMON' && ' Each person needs a separate inbox for email verification.'}
               </Alert>
               <TableContainer className="adaptive-list width-1180">
                 <Table size="small" aria-label="Import preview">
@@ -327,7 +336,7 @@ export default function BulkImportDialog({ role, onClose, onSaved }) {
                     }} />
                 )}
                 <Alert severity="info">
-                  {mode === 'COMMON' && 'After creation, give each user their own private activation code separately from the shared password.'}
+                  {mode === 'COMMON' && 'Confirm each address belongs to the intended user. It will be used for first sign-in and future email OTP login.'}
                   {mode === 'GENERATED' && 'After creation, save each unique password from the one-time results screen.'}
                   {mode === 'INDIVIDUAL' && 'Enter a different password for each user. Save them privately before confirming.'}
                   {' '}Passwords expire in 24 hours. Each user must change theirs at first sign-in.

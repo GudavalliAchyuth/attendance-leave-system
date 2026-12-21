@@ -59,7 +59,7 @@ public class SecurityConfiguration {
 
                 .securityMatcher(
                         "/api/auth/csrf",
-                        "/api/auth/login",
+                        "/api/auth/login", "/api/auth/email/request", "/api/auth/email/login",
                         "/api/auth/refresh",
                         "/api/auth/logout",
                         "/api/auth/forgot-password",
@@ -130,7 +130,7 @@ public class SecurityConfiguration {
 
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/auth/login",
+                                "/api/auth/login", "/api/auth/email/request", "/api/auth/email/login",
                                 "/api/auth/refresh",
                                 "/api/auth/logout",
                                 "/api/auth/forgot-password",
