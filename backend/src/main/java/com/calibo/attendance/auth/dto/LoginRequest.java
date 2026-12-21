@@ -21,9 +21,15 @@ public record LoginRequest(
                 max = 128,
                 message = "Password is too long"
         )
-        String password
+        String password,
+        @Size(max = 128) String newPassword,
+        @Size(max = 128) String activationCode
 
 ) {
+    public LoginRequest(String identifier, String password) {
+        this(identifier, password, null, null);
+    }
+
     @Override
     public String toString() {
         return "LoginRequest[credentials=REDACTED]";

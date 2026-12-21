@@ -75,6 +75,37 @@ public class User {
     )
     private boolean active = true;
 
+    // A null expiry identifies a normal account, including all pre-V15 users.
+    @Column(name = "initial_password_expires_at")
+    private Instant initialPasswordExpiresAt;
+
+    @Column(name = "activation_code_hash", length = 255)
+    private String activationCodeHash;
+
+    public boolean requiresInitialChange() { return initialPasswordExpiresAt != null; }
+
+    public boolean requiresActivationCode() { return activationCodeHash != null; }
+
+    public boolean initialPasswordValidAt(Instant now) {
+        return requiresInitialChange() && now.isBefore(initialPasswordExpiresAt);
+    }
+
+    public String activationDigest() { return activationCodeHash; }
+
+    public void beginInitialSetup(Instant expiry, String digest) {
+        if (role == Role.ADMIN || lastLoginAt != null) {
+            throw new IllegalStateException("Only unused non-admin accounts can be enrolled.");
+        }
+        initialPasswordExpiresAt = java.util.Objects.requireNonNull(expiry);
+        activationCodeHash = digest;
+    }
+
+    public void finishInitialSetup(String encodedPassword) {
+        setPasswordHash(encodedPassword);
+        activationCodeHash = null;
+        initialPasswordExpiresAt = null;
+    }
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 

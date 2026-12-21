@@ -36,6 +36,18 @@ import org.springframework.web.bind.annotation.RestController;
 )
 public class AuthController {
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(
+            com.calibo.attendance.auth.service.FirstLogin.Required.class)
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> initialChange(
+            com.calibo.attendance.auth.service.FirstLogin.Required problem) {
+        java.util.Map<String, Object> data = java.util.Map.of(
+                "code", "PASSWORD_CHANGE_REQUIRED",
+                "activationCodeRequired", problem.codeRequired);
+        return ResponseEntity.status(409).cacheControl(CacheControl.noStore())
+                .body(new ApiResponse<>(false, "Choose a personal password.", data,
+                        java.time.Instant.now()));
+    }
+
     private final AuthService authService;
 
     private final TokenRefreshService tokenRefreshService;
