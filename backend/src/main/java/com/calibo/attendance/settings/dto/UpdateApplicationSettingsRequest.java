@@ -53,7 +53,14 @@ public record UpdateApplicationSettingsRequest(
         @NotNull(
                 message = "Notification policy is required"
         )
-        Boolean notificationsEnabled
+        Boolean notificationsEnabled,
+
+        @Min(1) @Max(99) Integer attendanceWarningTarget
 
 ) {
+    public UpdateApplicationSettingsRequest(String timezone, Integer window, Boolean multiple,
+            List<Integer> days, Boolean past, Boolean approval, Boolean notifications) {
+        this(timezone, window, multiple, days, past, approval, notifications, null);
+    }
+
 }

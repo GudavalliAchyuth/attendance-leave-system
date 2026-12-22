@@ -105,6 +105,9 @@ public class SystemSettingsService {
         Map<String, Object> values = new LinkedHashMap<>();
 
         values.put(TIMEZONE, request.timezone());
+        if (request.attendanceWarningTarget() != null) {
+            values.put(WARNING_TARGET, request.attendanceWarningTarget());
+        }
 
         values.put(
                 CORRECTION_WINDOW,
@@ -164,7 +167,7 @@ public class SystemSettingsService {
                 reader.getDefaultWorkingDays(),
                 reader.isPastDateLeaveAllowed(),
                 reader.isTrainerApprovalEnabled(),
-                reader.isNotificationsEnabled());
+                reader.isNotificationsEnabled(), reader.getWarningTarget());
     }
 
     private Object validateValue(String key, Object value) {
@@ -178,6 +181,8 @@ public class SystemSettingsService {
         return switch (key) {
 
             case TIMEZONE -> validateTimezone(value);
+
+            case WARNING_TARGET -> validateInteger(value, 1, 99);
 
             case CORRECTION_WINDOW ->
                     validateInteger(value, 0, 365);

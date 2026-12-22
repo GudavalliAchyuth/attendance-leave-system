@@ -31,6 +31,14 @@ public class SystemSettingsReader {
     public static final String TIMEZONE =
             "application.timezone";
 
+    public static final String WARNING_TARGET = "attendance.warning_target_percent";
+
+    public int getWarningTarget() {
+        int target = getInteger(WARNING_TARGET);
+        if (target < 1 || target > 99) throw invalidSetting(WARNING_TARGET);
+        return target;
+    }
+
     public static final String CORRECTION_WINDOW =
             "attendance.correction_window_days";
 

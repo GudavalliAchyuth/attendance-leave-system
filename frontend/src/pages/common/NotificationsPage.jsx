@@ -10,6 +10,10 @@ import {
   Button,
   Card,
   CardContent,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   MenuItem,
   Snackbar,
   Stack,
@@ -119,6 +123,8 @@ export default function NotificationsPage() {
 
   const [reloadKey, setReloadKey] =
     useState(0);
+
+  const [opened, setOpened] = useState(null);
 
   const [busyId, setBusyId] =
     useState(null);
@@ -260,47 +266,26 @@ export default function NotificationsPage() {
     setPage(0);
   }
 
-  async function handleMarkRead(
-    notificationId
-  ) {
-    if (
-      loading ||
-      actionLock.current
-    ) {
-      return;
-    }
+  async function openNotification(item) {
+    if (loading || actionLock.current || !item) return;
+    setOpened(item);
+    setActionError('');
+    if (item.read) return;
 
     actionLock.current = true;
-
-    setBusyId(notificationId);
-    setActionError('');
-
+    setBusyId(item.id);
     try {
-      const result =
-        await notificationService.markAsRead(
-          notificationId
-        );
-
+      await notificationService.markAsRead(item.id);
       if (!mountedRef.current) return;
-
-      setSuccess(
-        result.message ||
-        'Notification marked as read.'
-      );
-
+      setOpened((current) => current?.id === item.id ? { ...current, read: true } : current);
       refresh();
-    } catch (requestError) {
+    } catch (reason) {
       if (mountedRef.current) {
-        setActionError(
-          getErrorMessage(requestError)
-        );
+        setActionError('Could not update read status. ' + getErrorMessage(reason));
       }
     } finally {
       actionLock.current = false;
-
-      if (mountedRef.current) {
-        setBusyId(null);
-      }
+      if (mountedRef.current) setBusyId(null);
     }
   }
 
@@ -376,7 +361,7 @@ export default function NotificationsPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Notifications"
-        description="View attendance, leave, batch and account updates."
+        description="Open a notification to read it. Other notifications stay unread."
         actions={
           <Stack
             direction="row"
@@ -431,7 +416,7 @@ export default function NotificationsPage() {
         </Alert>
       )}
 
-      {actionError && !confirmOpen && (
+      {actionError && !confirmOpen && !opened && (
         <Alert
           severity="error"
           onClose={() => setActionError('')}
@@ -530,10 +515,36 @@ export default function NotificationsPage() {
         loading={loading}
         busyId={busyId}
         disabled={actionInProgress}
-        onMarkRead={handleMarkRead}
+        onOpen={openNotification}
         onPageChange={changePage}
         onPageSizeChange={changePageSize}
       />
+
+      <Dialog open={Boolean(opened)} onClose={() => setOpened(null)}
+        fullWidth maxWidth="sm" aria-labelledby="notification-detail">
+        <DialogTitle id="notification-detail" sx={{ overflowWrap: 'anywhere' }}>
+          {opened?.title}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2}>
+            <Typography variant="caption" color="text.secondary">
+              {opened?.createdAt && new Date(opened.createdAt).toLocaleString()}
+            </Typography>
+            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {opened?.message}
+            </Typography>
+            {busyId !== null && <Typography role="status">Updating read status…</Typography>}
+            {actionError && (
+              <Alert severity="error" action={
+                <Button color="inherit" onClick={() => openNotification(opened)}>Retry</Button>
+              }>{actionError}</Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpened(null)}>Close</Button>
+        </DialogActions>
+      </Dialog>
 
       <ConfirmDialog
         open={confirmOpen}

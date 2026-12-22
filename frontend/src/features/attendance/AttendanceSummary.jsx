@@ -82,16 +82,21 @@ export default function AttendanceSummary({
               variant="body2"
               color="text.secondary"
             >
-              Attendance percentage calculated by the
-              backend using the applicable attendance
-              and approved leave rules.
+              {percentage != null && (
+                <strong>
+                  {summary.attendedDays} attended ÷ {summary.eligibleAttendanceDays} countable days
+                  {' × 100 = '}{percentage.toFixed(2)}%.{' '}
+                </strong>
+              )}
+              Present and late count as attended. Absences count toward the total.
+              Approved leave, holidays and non-working days are excluded.
+              A half-day of approved leave leaves half a day to count once marked.
             </Typography>
 
             {!summary.calculationComplete && (
               <Alert severity="warning">
-                This summary is provisional because
-                some attendance or leave decisions
-                remain pending.
+                Provisional result. Pending attendance and leave decisions are excluded until resolved.
+                {summary.pendingEquivalentDays != null && ' Pending days: ' + summary.pendingEquivalentDays + '.'}
               </Alert>
             )}
 

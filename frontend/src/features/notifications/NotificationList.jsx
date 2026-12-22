@@ -1,7 +1,7 @@
 import {
   Avatar,
   Box,
-  Button,
+  CardActionArea,
   Card,
   Chip,
   CircularProgress,
@@ -19,7 +19,7 @@ import {
   SchoolOutlined,
   PersonOutlined,
   InfoOutlined,
-  DoneOutlined,
+  ChevronRightOutlined,
 } from '@mui/icons-material';
 
 import dayjs from 'dayjs';
@@ -75,7 +75,7 @@ function NotificationItem({
   notification,
   busyId,
   disabled,
-  onMarkRead,
+  onOpen,
 }) {
   const config =
     NOTIFICATION_TYPES[notification.type] ??
@@ -92,7 +92,6 @@ function NotificationItem({
     <Box
       component="article"
       sx={{
-        p: { xs: 2, sm: 3 },
         bgcolor: unread
           ? 'action.hover'
           : 'background.paper',
@@ -102,6 +101,14 @@ function NotificationItem({
           : 'transparent',
       }}
     >
+      <CardActionArea
+        component="div"
+        aria-label={'Open ' + (unread ? 'unread notification, ' : 'notification, ') + notification.title}
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={() => onOpen(notification)}
+        sx={{ p: { xs: 2, sm: 3 }, textAlign: 'left' }}
+      >
       <Stack
         direction="row"
         spacing={2}
@@ -173,6 +180,10 @@ function NotificationItem({
             variant="body2"
             color="text.secondary"
             sx={{
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
               whiteSpace: 'pre-wrap',
               overflowWrap: 'anywhere',
             }}
@@ -219,28 +230,13 @@ function NotificationItem({
                 )}
             </Box>
 
-            {unread && (
-              <Button
-                size="small"
-                variant="outlined"
-                disabled={disabled}
-                startIcon={
-                  processing
-                    ? <CircularProgress size={15} />
-                    : <DoneOutlined />
-                }
-                onClick={() =>
-                  onMarkRead(notification.id)
-                }
-              >
-                {processing
-                  ? 'Updating...'
-                  : 'Mark as Read'}
-              </Button>
-            )}
+            {processing
+              ? <CircularProgress size={18} aria-label="Updating read status" />
+              : <ChevronRightOutlined color="action" />}
           </Stack>
         </Stack>
       </Stack>
+      </CardActionArea>
     </Box>
   );
 }
@@ -253,7 +249,7 @@ export default function NotificationList({
   loading = false,
   busyId = null,
   disabled = false,
-  onMarkRead,
+  onOpen,
   onPageChange,
   onPageSizeChange,
 }) {
@@ -273,7 +269,7 @@ export default function NotificationList({
               notification={notification}
               busyId={busyId}
               disabled={disabled || loading}
-              onMarkRead={onMarkRead}
+              onOpen={onOpen}
             />
 
             {index < notifications.length - 1 && (

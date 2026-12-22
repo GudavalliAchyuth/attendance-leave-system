@@ -53,6 +53,7 @@ const WEEKDAYS = [
 function normalizeSettings(settings) {
   return {
     timezone: settings.timezone,
+    attendanceWarningTarget: settings.attendanceWarningTarget ?? 75,
 
     attendanceCorrectionWindowDays:
       settings.attendanceCorrectionWindowDays,
@@ -276,6 +277,11 @@ export default function ApplicationSettingsForm({
         'Enter a valid timezone, such as Asia/Kolkata.';
     }
 
+    const target = Number(form.attendanceWarningTarget);
+    if (!Number.isInteger(target) || target < 1 || target > 99) {
+      nextErrors.attendanceWarningTarget = 'Enter a whole percentage from 1 to 99.';
+    }
+
     const rawDays =
       form.attendanceCorrectionWindowDays;
 
@@ -345,6 +351,7 @@ export default function ApplicationSettingsForm({
       ...form,
 
       timezone: form.timezone.trim(),
+      attendanceWarningTarget: Number(form.attendanceWarningTarget),
 
       attendanceCorrectionWindowDays:
         Number(
@@ -441,9 +448,21 @@ export default function ApplicationSettingsForm({
 
         <SettingsSection
           title="Attendance Settings"
-          description="Control attendance correction permissions."
+          description="Set the monthly warning target and correction window."
           icon={FactCheckOutlined}
         >
+          <TextField
+            type="number"
+            label="Monthly attendance target (%)"
+            value={form.attendanceWarningTarget}
+            required disabled={saving}
+            error={Boolean(errors.attendanceWarningTarget)}
+            helperText={errors.attendanceWarningTarget ||
+              'Used for low attendance alerts and early warnings. Changing the target leaves recorded attendance and percentages unchanged.'}
+            onChange={(event) => updateField('attendanceWarningTarget', event.target.value)}
+            slotProps={{ htmlInput: { min: 1, max: 99, step: 1 } }}
+            sx={{ maxWidth: 450 }}
+          />
           <TextField
             type="number"
             label="Attendance Correction Window"

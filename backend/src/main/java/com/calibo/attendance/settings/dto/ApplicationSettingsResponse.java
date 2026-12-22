@@ -16,9 +16,16 @@ public record ApplicationSettingsResponse(
 
         boolean trainerApprovalEnabled,
 
-        boolean notificationsEnabled
+        boolean notificationsEnabled,
+
+        int attendanceWarningTarget
 
 ) {
+    public ApplicationSettingsResponse(String timezone, int window, boolean multiple,
+            List<Integer> days, boolean past, boolean approval, boolean notifications) {
+        this(timezone, window, multiple, days, past, approval, notifications, 75);
+    }
+
 
     public ApplicationSettingsResponse {
 

@@ -321,11 +321,11 @@ export default function AdminDashboard() {
         <Alert severity="warning" role="status">
           <details>
             <summary style={{ cursor: 'pointer' }}>
-              Monthly attendance · {warnings.filter(w => w.risk.level === 'LOW').length} below 75%
+              Monthly attendance · {warnings.filter(w => w.risk.level === 'LOW').length} below {warnings[0].risk.target ?? 75}%
               {' · '}{warnings.filter(w => w.risk.level === 'AT_RISK').length} at risk
             </summary>
             <Typography variant="body2" sx={{ my: 1 }}>
-              Active rosters, lowest first. Pending days are excluded. At risk means one full absence would put the learner below 75%.
+              Active rosters, lowest first. Pending days are excluded. At risk means one full absence would put the learner below {warnings[0].risk.target ?? 75}%.
             </Typography>
             <Box sx={{ maxHeight: 260, overflowY: 'auto' }}>
               {warnings.map(({ code, name, batch, risk }) => (

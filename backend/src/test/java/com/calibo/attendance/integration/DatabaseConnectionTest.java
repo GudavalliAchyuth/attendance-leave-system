@@ -131,7 +131,7 @@ class DatabaseConnectionTest {
     }
 
     @Test
-    void shouldHaveSevenDefaultSystemSettings() {
+    void shouldHaveEightDefaultSystemSettings() {
 
         Number settingsCount = (Number) entityManager
                 .createNativeQuery("""
@@ -140,6 +140,12 @@ class DatabaseConnectionTest {
                         """)
                 .getSingleResult();
 
-        assertEquals(7L, settingsCount.longValue());
+        assertEquals(8L, settingsCount.longValue());
+
+        assertEquals("75", entityManager.createNativeQuery("""
+                SELECT CAST(setting_value AS text)
+                FROM public.system_settings
+                WHERE setting_key = 'attendance.warning_target_percent'
+                """).getSingleResult());
     }
 }

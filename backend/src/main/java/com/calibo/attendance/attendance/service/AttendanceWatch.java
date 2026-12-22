@@ -58,10 +58,11 @@ public class AttendanceWatch {
         auth.requirePermission(Permission.ATTENDANCE_READ_ALL);
         var roster = roster(settings.today());
         List<Warning> result = new ArrayList<>();
+        int target = settings.getWarningTarget();
         for (var m : roster.members()) {
             var snapshot = roster.totals().get(m.id());
             if (snapshot == null) continue;
-            var risk = AttendanceRisk.of(snapshot.summary());
+            var risk = AttendanceRisk.of(snapshot.summary(), target);
             if (risk != null) result.add(new Warning(m.name(), m.code(), m.batch(), risk));
         }
         result.sort(Comparator.comparing(w -> w.risk().rate()));
@@ -71,7 +72,7 @@ public class AttendanceWatch {
     @Transactional(readOnly = true)
     public List<String> mine() {
         var day = settings.today();
-        var risk = AttendanceRisk.of(summaries.getOwnSummary(day.withDayOfMonth(1), day));
+        var risk = AttendanceRisk.of(summaries.getOwnSummary(day.withDayOfMonth(1), day), settings.getWarningTarget());
         return risk == null ? List.of() : List.of(risk.message());
     }
 
@@ -89,11 +90,12 @@ public class AttendanceWatch {
                 learnerTitle, trainerTitle));
         var roster = roster(day);
         Set<Long> pending = new HashSet<>();
+        int target = settings.getWarningTarget();
         for (var m : roster.members()) {
             var snapshot = roster.totals().get(m.id());
             if (snapshot == null) continue;
             if (snapshot.pendingBatches().contains(m.batchId())) pending.add(m.batchId());
-            var risk = AttendanceRisk.of(snapshot.summary());
+            var risk = AttendanceRisk.of(snapshot.summary(), target);
             if (risk != null && sent.add(m.userId())) {
                 notifications.sendNotification(m.userId(), learnerTitle, risk.message(),
                         NotificationType.ATTENDANCE);

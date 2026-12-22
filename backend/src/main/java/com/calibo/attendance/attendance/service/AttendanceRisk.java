@@ -5,28 +5,39 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 public record AttendanceRisk(String level, BigDecimal rate, BigDecimal afterAbsence,
-                             int recoveryDays, boolean provisional) {
+                             int recoveryDays, boolean provisional, int target) {
+    public AttendanceRisk(String level, BigDecimal rate, BigDecimal afterAbsence,
+            int recoveryDays, boolean provisional) {
+        this(level, rate, afterAbsence, recoveryDays, provisional, 75);
+    }
+
     public static AttendanceRisk of(AttendanceSummaryResponse summary) {
+        return of(summary, 75);
+    }
+
+    public static AttendanceRisk of(AttendanceSummaryResponse summary, int target) {
+        if (target < 1 || target > 99) throw new IllegalArgumentException("Invalid attendance target");
         BigDecimal attended = summary.attendedDays();
         BigDecimal total = summary.eligibleAttendanceDays();
         if (total.signum() == 0) return null;
-        // At 75%, each attended day closes one unit of the 3*total - 4*attended gap.
-        BigDecimal gap = total.multiply(BigDecimal.valueOf(3))
-                .subtract(attended.multiply(BigDecimal.valueOf(4)));
-        if (gap.compareTo(BigDecimal.valueOf(-3)) <= 0) return null;
+        // Work from unrounded day totals. One full attendance closes 100 - target units.
+        BigDecimal goal = BigDecimal.valueOf(target);
+        BigDecimal gap = total.multiply(goal).subtract(attended.multiply(BigDecimal.valueOf(100)));
+        if (gap.add(goal).signum() <= 0) return null;
         BigDecimal next = attended.multiply(BigDecimal.valueOf(100))
                 .divide(total.add(BigDecimal.ONE), 2, RoundingMode.HALF_UP);
         return new AttendanceRisk(gap.signum() > 0 ? "LOW" : "AT_RISK",
                 summary.attendancePercentage(), next,
-                gap.max(BigDecimal.ZERO).setScale(0, RoundingMode.CEILING).intValueExact(),
-                !summary.calculationComplete());
+                gap.max(BigDecimal.ZERO).divide(BigDecimal.valueOf(100 - target), 0,
+                        RoundingMode.CEILING).intValueExact(),
+                !summary.calculationComplete(), target);
     }
 
     public String message() {
         String advice = recoveryDays > 0
-                ? "Below 75%. To reach 75% with no further absences, attend " + recoveryDays
+                ? "Below " + target + "%. To reach " + target + "% with no further absences, attend " + recoveryDays
                     + " more full " + (recoveryDays == 1 ? "day." : "days.")
-                : "One more full absence would bring you to " + afterAbsence + "%, below 75%.";
+                : "One more full absence would bring you to " + afterAbsence + "%, below " + target + "%.";
         return "This month so far: " + rate + "%. " + advice
                 + (provisional ? " Pending days excluded." : "");
     }
