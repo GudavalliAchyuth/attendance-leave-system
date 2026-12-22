@@ -93,6 +93,7 @@ export default function KpiCard({
                 fontVariantNumeric: 'tabular-nums',
                 overflowWrap: 'normal',
                 wordBreak: 'normal',
+                whiteSpace: typeof value === 'string' && value.endsWith('%') ? 'nowrap' : 'normal',
               }}
             >
               {value ?? '\u2014'}

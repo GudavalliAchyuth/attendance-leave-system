@@ -29,7 +29,6 @@ import {
   ResponsiveContainer,
   PieChart,
   Pie,
-  Legend,
 } from 'recharts';
 
 import KpiCard from '@/components/common/KpiCard';
@@ -272,7 +271,7 @@ if (isAggregate) {
   return (
     <Stack
   spacing={{ xs: 2, sm: 2.5, lg: 3 }}
-  sx={{ minWidth: 0 }}
+  sx={{ minWidth: 0, width: '100%' }}
 >
       <Typography variant="h6" fontWeight={700}>
         Report Summary
@@ -422,18 +421,21 @@ if (isAggregate) {
                 <Box
                   sx={{
                     width: '100%',
-                    overflowX: 'auto',
+                    minWidth: 0,
                   }}
                 >
                   <Box
                     sx={{
                       height: { xs: 260, sm: 300, lg: 320 },
-                      minWidth: { xs: 280, sm: 360 },
+                      width: '100%',
+                      minWidth: 0,
                     }}
                   >
                     <ResponsiveContainer
                       width="100%"
                       height="100%"
+                      minWidth={0}
+                      minHeight={1}
                     >
                       <BarChart
                         maxBarSize={68}
@@ -441,7 +443,7 @@ if (isAggregate) {
                         margin={{
                           top: 10,
                           right: 10,
-                          bottom: 30,
+                          bottom: 5,
                           left: 0,
                         }}
                       >
@@ -460,6 +462,7 @@ if (isAggregate) {
 
                         <YAxis
                           allowDecimals={!isDaily}
+                          width={32}
                         />
 
                         <Tooltip />
@@ -504,6 +507,7 @@ if (isAggregate) {
               </Typography>
 
               {hasData ? (
+                <>
                 <Box
   sx={{
     height: { xs: 260, sm: 300, lg: 320 },
@@ -514,6 +518,8 @@ if (isAggregate) {
                   <ResponsiveContainer
                     width="100%"
                     height="100%"
+                      minWidth={0}
+                      minHeight={1}
                   >
                     <PieChart>
                       <Pie
@@ -534,10 +540,18 @@ if (isAggregate) {
                       </Pie>
 
                       <Tooltip />
-                      <Legend />
                     </PieChart>
                   </ResponsiveContainer>
                 </Box>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center', mt: 1 }}>
+                  {pieData.map((item) => (
+                    <Stack key={item.name} direction="row" spacing={0.75} alignItems="center">
+                      <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
+                      <Typography variant="caption">{item.name}: {item.value}</Typography>
+                    </Stack>
+                  ))}
+                </Box>
+                </>
               ) : (
                 <Alert severity="info">
                   No attendance distribution
