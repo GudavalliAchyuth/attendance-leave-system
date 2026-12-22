@@ -47,6 +47,21 @@ public class SystemSettingMapper {
             boolean trainerApprovalEnabled,
             boolean notificationsEnabled
     ) {
+        return toApplicationSettings(timezone, correctionWindowDays, allowMultipleTrainers,
+                defaultWorkingDays, allowPastDateLeaveApplication, trainerApprovalEnabled,
+                notificationsEnabled, 75);
+    }
+
+    public ApplicationSettingsResponse toApplicationSettings(
+            String timezone,
+            int correctionWindowDays,
+            boolean allowMultipleTrainers,
+            List<Integer> defaultWorkingDays,
+            boolean allowPastDateLeaveApplication,
+            boolean trainerApprovalEnabled,
+            boolean notificationsEnabled,
+            int attendanceWarningTarget
+    ) {
 
         return new ApplicationSettingsResponse(
                 timezone,
@@ -55,7 +70,8 @@ public class SystemSettingMapper {
                 defaultWorkingDays,
                 allowPastDateLeaveApplication,
                 trainerApprovalEnabled,
-                notificationsEnabled
+                notificationsEnabled,
+                attendanceWarningTarget
         );
     }
 }

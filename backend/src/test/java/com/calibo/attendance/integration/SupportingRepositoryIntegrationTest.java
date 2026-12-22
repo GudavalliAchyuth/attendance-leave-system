@@ -293,9 +293,15 @@ class SupportingRepositoryIntegrationTest
     @Test
     void retrieveDefaultSystemSettings() {
         assertEquals(
-                7,
+                8,
                 settingRepository.findAllByOrderBySettingKeyAsc()
                         .size()
+        );
+
+        assertEquals(
+                75,
+                settingRepository.findById("attendance.warning_target_percent")
+                        .orElseThrow().getSettingValue()
         );
 
         assertTrue(
