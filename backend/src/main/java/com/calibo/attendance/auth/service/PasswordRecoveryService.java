@@ -32,6 +32,19 @@ public class PasswordRecoveryService {
 
     private final ApplicationEventPublisher eventPublisher;
 
+    private BrevoRecovery recovery;
+    private EmailOtp otp;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureRecovery(BrevoRecovery recovery, EmailOtp otp) {
+        this.recovery = recovery;
+        this.otp = otp;
+    }
+
+    private boolean useBrevo() {
+        return recovery != null && recovery.enabled();
+    }
+
     public PasswordRecoveryService(
             UserRepository userRepository,
             PasswordResetTokenService resetTokenService,
@@ -62,6 +75,11 @@ public class PasswordRecoveryService {
                 .strip()
                 .toLowerCase(Locale.ROOT);
 
+        if (useBrevo()) {
+            recovery.request(email);
+            return;
+        }
+
         var existingUser =
                 userRepository.findByEmailIgnoreCase(email);
 
@@ -76,7 +94,7 @@ public class PasswordRecoveryService {
                 userRepository.findByIdForUpdate(userId)
                         .orElse(null);
 
-        if (user == null || !user.isActive()) {
+        if (user == null || !user.isActive() || user.requiresInitialChange()) {
             return;
         }
 
@@ -124,7 +142,7 @@ public class PasswordRecoveryService {
 
         Long userId =
                 resetTokenService.consumeToken(
-                        request.token());
+                        useBrevo() ? recovery.raw(request.token()) : request.token());
 
         User user =
                 userRepository.findByIdForUpdate(userId)
@@ -132,7 +150,9 @@ public class PasswordRecoveryService {
                                 new UnauthorizedException(
                                         "Invalid or expired reset token"));
 
-        if (!user.isActive()) {
+        if (useBrevo()) recovery.verify(user, request.token());
+
+        if (!user.isActive() || user.requiresInitialChange()) {
 
             throw new UnauthorizedException(
                     "Invalid or expired reset token");
@@ -153,6 +173,8 @@ public class PasswordRecoveryService {
         user.setPasswordHash(encodedPassword);
 
         userRepository.saveAndFlush(user);
+
+        if (otp != null) otp.revoke(userId);
 
         // Revoke existing refresh sessions.
         tokenRevocationService.revokeAllUserTokens(userId);

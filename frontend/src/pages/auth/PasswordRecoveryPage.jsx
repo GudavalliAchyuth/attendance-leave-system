@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import AcademyLogo from '@/components/common/AcademyLogo';
 
@@ -24,7 +24,6 @@ import {
 
 import {
   Link as RouterLink,
-  useSearchParams,
 } from 'react-router-dom';
 
 import { useForm } from 'react-hook-form';
@@ -72,11 +71,20 @@ const resetSchema = z
 export default function PasswordRecoveryPage({
   mode = 'forgot',
 }) {
-  const [searchParams] = useSearchParams();
-
-  const token = searchParams.get('token');
-
   const isReset = mode === 'reset';
+  const [token, setToken] = useState(() => {
+    if (!isReset) return '';
+    const url = new URL(window.location.href);
+    const value = new URLSearchParams(url.hash.slice(1)).get('token')
+      ?? url.searchParams.get('token') ?? '';
+    return /^[A-Za-z0-9_-]{43}([.][A-Za-z0-9_-]{43})?$/.test(value) ? value : '';
+  });
+
+  useEffect(() => {
+    if (isReset && (window.location.hash || window.location.search)) {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
+  }, [isReset]);
 
   const [serverError, setServerError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -117,27 +125,29 @@ export default function PasswordRecoveryPage({
           values.confirmPassword
         );
 
+        setToken('');
         setSuccessMessage(
           'Password reset successfully. Please sign in.'
         );
       } else {
-        const message = await authService.forgotPassword(
-          values.email
-        );
+        await authService.forgotPassword(values.email);
 
         setSuccessMessage(
-          message ||
-          'If the account exists, password reset instructions will be sent.'
+          'If your account is eligible, check your inbox and spam folder. Use the latest link within 15 minutes. Wait at least 60 seconds before requesting another.'
         );
       }
 
       reset();
     } catch (error) {
+      if (isReset && error.response?.status === 401) {
+        setToken('');
+        return;
+      }
       setServerError(getErrorMessage(error));
     }
   }
 
-  const invalidToken = isReset && !token;
+  const invalidToken = isReset && !token && !successMessage;
 
   return (
     <Box
@@ -183,7 +193,7 @@ export default function PasswordRecoveryPage({
               >
                 {isReset
                   ? 'Create a new secure password.'
-                  : 'Enter your registered email address.'}
+                  : 'Enter your registered email. For first sign-in, use your temporary password or contact your administrator.'}
               </Typography>
             </Box>
 
@@ -195,7 +205,7 @@ export default function PasswordRecoveryPage({
 
             {invalidToken && (
               <Alert severity="error">
-                Invalid reset link. Please request a new one.
+                This reset link is invalid, expired or already used. Please request a new one.
               </Alert>
             )}
 

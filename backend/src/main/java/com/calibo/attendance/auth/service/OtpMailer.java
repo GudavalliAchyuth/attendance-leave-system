@@ -26,8 +26,19 @@ public class OtpMailer {
         String action = first ? "set your first password" : "sign in";
         String text = "Use " + code + " to " + action + " at Calibo AI Academy. It expires in 5 minutes. "
                 + "Never share this code. If you did not request it, ignore this email.";
+        sendText(email, "Calibo AI Academy verification", text);
+    }
+
+    public void sendReset(String email, String link) {
+        sendText(email, "Reset your Calibo AI Academy password",
+                "Open this link to choose a new password for the Attendance and Leave Tracking System:\n\n"
+                + link + "\n\nUse the latest link within 15 minutes. It works once. Never share it. "
+                + "If you did not request this, ignore this email. Your password has not changed.");
+    }
+
+    private void sendText(String email, String subject, String text) {
         String body = json.writeValueAsString(Map.of("sender", Map.of("email", sender, "name", "Calibo AI Academy"),
-                "to", List.of(Map.of("email", email)), "subject", "Calibo AI Academy verification", "textContent", text));
+                "to", List.of(Map.of("email", email)), "subject", subject, "textContent", text));
         var request = HttpRequest.newBuilder(URI.create("https://api.brevo.com/v3/smtp/email"))
                 .timeout(Duration.ofSeconds(10)).header("api-key", key)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
