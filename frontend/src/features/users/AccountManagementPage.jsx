@@ -1,3 +1,4 @@
+import batchService from '@/services/batchService';
 import { lazy, Suspense, useEffect, useState } from 'react';
 
 import {
@@ -97,6 +98,25 @@ function ApproveEmail({ user }) {
   );
 }
 
+function CurrentCourse({ batchId }) {
+  const [course, setCourse] = useState('Loading…');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    batchService.getBatch(batchId, { signal })
+      .then(batch => {
+        if (!signal.aborted) setCourse(batch?.courseName || 'Not listed');
+      })
+      .catch(() => {
+        if (!signal.aborted) setCourse('Unavailable. Reopen details to retry.');
+      });
+    return () => controller.abort();
+  }, [batchId]);
+
+  return <span role="status">{course}</span>;
+}
+
 function AccountDetailsDialog({
   account,
   role,
@@ -133,6 +153,12 @@ function AccountDetailsDialog({
         ? account.currentBatchName || 'Unassigned'
         : account.currentBatchIds?.length ?? 0,
     ],
+    ...(isLearner ? [[
+      'Course name',
+      account.currentBatchId != null
+        ? <CurrentCourse key={account.currentBatchId} batchId={account.currentBatchId} />
+        : 'No current batch',
+    ]] : []),
     [
       'Account status',
       account.user?.active ? 'Active' : 'Inactive',

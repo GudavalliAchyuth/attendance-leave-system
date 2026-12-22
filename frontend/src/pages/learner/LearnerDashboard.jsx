@@ -242,7 +242,9 @@ export default function LearnerDashboard() {
     <Stack spacing={3}>
       <PageHeader
         title={`Welcome, ${data?.learner?.fullName || user?.fullName || 'Learner'}`}
-        description="Track your attendance, batch information and leave applications."
+        description={data?.learner?.learnerCode
+          ? `Learner code · ${data.learner.learnerCode}`
+          : 'Track your attendance, batch information and leave applications.'}
         actions={
           <Button
             variant="outlined"
@@ -417,9 +419,8 @@ export default function LearnerDashboard() {
           variant="body2"
           color="text.secondary"
         >
-          Attendance summary period:
-          {' '}{summary.fromDate}
-          {' to '}{summary.toDate}
+          <strong>Total working days · {summary.workingDays ?? '—'}</strong>
+          {' · '}{summary.fromDate} to {summary.toDate}
         </Typography>
       )}
 
