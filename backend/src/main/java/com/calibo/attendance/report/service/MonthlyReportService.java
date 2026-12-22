@@ -75,7 +75,7 @@ public class MonthlyReportService {
                         row.batch().getBatchName())).toList();
     }
 
-    private LocalDate reportEnd(YearMonth month) {
+    LocalDate reportEnd(YearMonth month) {
         var today = settingsReader.today();
         if (month == null || month.getYear() < 1 || month.isAfter(YearMonth.from(today))) {
             throw new BadRequestException("Select a current or previous month");

@@ -54,6 +54,11 @@ class ReportCalculationService {
             LocalDate fromDate,
             LocalDate toDate) {
 
+        return calculate(learner, batch, fromDate, toDate, null);
+    }
+
+    AttendanceSummaryResponse calculate(Learner learner, Batch batch, LocalDate fromDate, LocalDate toDate,
+            java.util.function.Consumer<TrainerLearnerReportService.Day> capture) {
         var assignments =
                 assignmentRepository.findOverlappingAssignments(
                         learner.getId(), fromDate, toDate)
@@ -178,6 +183,9 @@ class ReportCalculationService {
                         "Attendance and approved leave are inconsistent");
             }
 
+            if (capture != null) {
+                capture.accept(new TrainerLearnerReportService.Day(date, status.name(), fraction));
+            }
             days.add(
                     new AttendanceCalculationService.DayAttendance(
                             status,
