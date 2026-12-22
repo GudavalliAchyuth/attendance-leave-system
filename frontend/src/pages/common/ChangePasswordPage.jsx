@@ -90,8 +90,8 @@ function PasswordField({
                 }
               >
                 {visible
-                  ? <VisibilityOffOutlined />
-                  : <VisibilityOutlined />}
+                  ? <VisibilityOutlined />
+                  : <VisibilityOffOutlined />}
               </IconButton>
             </InputAdornment>
           ),

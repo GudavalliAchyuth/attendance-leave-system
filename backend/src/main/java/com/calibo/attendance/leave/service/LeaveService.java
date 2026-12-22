@@ -97,6 +97,60 @@ public class LeaveService {
         return document;
     }
 
+    public record LeaveCalendar(LocalDate today, LocalDate from, LocalDate to,
+                                LocalDate earliest, List<LocalDate> available, Map<LocalDate, String> excluded) {}
+
+    public LeaveCalendar calendar(LocalDate from, LocalDate to) {
+        authorizationService.requireLearner();
+        authorizationService.requirePermission(Permission.LEAVE_APPLY);
+        Long id = resourceAuthorizationService.getCurrentLearnerId();
+        var learner = learnerRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Learner not found"));
+        var today = settingsReader.today();
+        if (from == null && to == null) {
+            from = today.withDayOfMonth(1);
+            to = today.withDayOfMonth(today.lengthOfMonth());
+        }
+        if (from == null || to == null || from.getYear() < 1 || to.getYear() > 9999
+                || to.isBefore(from) || to.isAfter(from.plusDays(365))) {
+            throw new BadRequestException("Choose a date range of 366 days or less.");
+        }
+        var schedule = leaveAttendanceService.schedule(id, from, to);
+        var excluded = schedule.excluded();
+        var enrollment = learner.getEnrollmentDate();
+        boolean pastAllowed = settingsReader.isPastDateLeaveAllowed();
+        var earliest = !pastAllowed && enrollment.isBefore(today) ? today : enrollment;
+        for (var d = from; d.isBefore(earliest) && !d.isAfter(to); d = d.plusDays(1)) {
+            excluded.put(d, d.isBefore(enrollment) ? "BEFORE_ENROLLMENT" : "PAST");
+        }
+        for (var existing : overlaps(id, from, to)) {
+            var start = existing.getFromDate().isAfter(from) ? existing.getFromDate() : from;
+            var end = existing.getToDate().isBefore(to) ? existing.getToDate() : to;
+            for (var d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                excluded.put(d, existing.getStatus().name());
+            }
+        }
+        var available = schedule.working().keySet().stream().filter(d -> !excluded.containsKey(d)).toList();
+        return new LeaveCalendar(today, from, to, earliest, available, excluded);
+    }
+
+    private List<LeaveApplication> overlaps(Long id, LocalDate from, LocalDate to) {
+        return leaveRepository.findOverlappingLeave(id,
+                List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED), from, to);
+    }
+
+    private String unavailable(Collection<String> reasons) {
+        if (new HashSet<>(reasons).size() != 1) {
+            return "There are no scheduled working days in this range. Check your batch dates and holidays.";
+        }
+        return switch (reasons.iterator().next()) {
+            case "NO_BATCH" -> "You do not belong to a batch on these dates. Check your batch membership.";
+            case "OUTSIDE_BATCH" -> "These dates are outside your batch period.";
+            case "DAY_OFF" -> "Your batch has no classes on these dates.";
+            default -> "These dates are holidays. Choose a working day.";
+        };
+    }
+
     private LeaveResponse submit(CreateLeaveRequest request, LeaveUpload upload) {
         if (request.documentKey() != null && !request.documentKey().isBlank()) {
             throw new BadRequestException("Use the document upload form");
@@ -143,23 +197,12 @@ public class LeaveService {
                     "Half-day leave must cover one date");
         }
 
-        if (leaveAttendanceService.getWorkingDates(
-                learnerId, from, to).isEmpty()) {
-
-            throw new BusinessRuleException(
-                    "Leave must include an eligible working day");
+        var schedule = leaveAttendanceService.schedule(learnerId, from, to);
+        if (schedule.working().isEmpty()) {
+            throw new BusinessRuleException(unavailable(schedule.excluded().values()));
         }
-
-        var overlaps = leaveRepository.findOverlappingLeave(
-                learnerId,
-                List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED),
-                from,
-                to);
-
-        if (!overlaps.isEmpty()) {
-
-            throw new ConflictException(
-                    "An overlapping leave application already exists");
+        if (!overlaps(learnerId, from, to).isEmpty()) {
+            throw new ConflictException("You already have pending or approved leave in this range.");
         }
 
         LeaveApplication application = new LeaveApplication(

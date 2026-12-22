@@ -335,13 +335,13 @@ function FirstLoginForm({ challenge, onBack, onComplete }) {
           slotProps={{ input: { endAdornment: (
             <InputAdornment position="end">
               <IconButton edge="end" type="button" disabled={busy}
-                aria-label={show ? 'Hide new password' : 'Show new password'}
+                aria-label={show ? 'Hide both passwords' : 'Show both passwords'}
                 onClick={() => setShow(previous => !previous)}>
-                {show ? <VisibilityOff /> : <Visibility />}
+                {show ? <Visibility /> : <VisibilityOff />}
               </IconButton>
             </InputAdornment>
           ) } }} />
-        <TextField label="Confirm new password" type="password" required fullWidth
+        <TextField label="Confirm new password" type={show ? 'text' : 'password'} required fullWidth
           autoComplete="new-password" disabled={busy} value={confirmation}
           onChange={e => setConfirmation(e.target.value)} />
         <Button type="submit" variant="contained" size="large" disabled={busy}
@@ -580,8 +580,8 @@ export default function LoginPage() {
                                 edge="end"
                               >
                                 {showPassword
-                                  ? <VisibilityOff />
-                                  : <Visibility />}
+                                  ? <Visibility />
+                                  : <VisibilityOff />}
                               </IconButton>
                             </InputAdornment>
                           ),
