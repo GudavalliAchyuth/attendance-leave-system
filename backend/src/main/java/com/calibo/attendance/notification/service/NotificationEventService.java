@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
 
+import com.calibo.attendance.auth.service.AlertMail;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -28,13 +29,15 @@ public class NotificationEventService {
     private final TrainerBatchRepository trainerBatchRepository;
     private final SystemSettingsReader settingsReader;
     private final EntityManager entityManager;
+    private final AlertMail alerts;
 
     public NotificationEventService(
             NotificationService notificationService,
             LearnerBatchRepository learnerBatchRepository,
             TrainerBatchRepository trainerBatchRepository,
             SystemSettingsReader settingsReader,
-            EntityManager entityManager) {
+            EntityManager entityManager, AlertMail alerts) {
+        this.alerts = alerts;
 
         this.notificationService = notificationService;
         this.learnerBatchRepository = learnerBatchRepository;
@@ -125,6 +128,9 @@ public class NotificationEventService {
                         + application.getStatus().name()
                         + ".",
                 NotificationType.LEAVE);
+        if (settingsReader.isNotificationsEnabled()) {
+            alerts.decision(application, settingsReader.today());
+        }
     }
 
     public void onLeaveCancelled(

@@ -41,6 +41,8 @@ class AssignmentWatchIntegrationTest {
     @Autowired com.calibo.attendance.auth.authorization.service.AuthorizationService auth;
     @Autowired com.calibo.attendance.notification.service.NotificationService notifications;
 
+    @Autowired com.calibo.attendance.auth.service.AlertMail alerts;
+
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
     @Test void previewAndConfirmAcrossBatches() {
@@ -101,7 +103,7 @@ class AssignmentWatchIntegrationTest {
                 first.learnerCode().equals(w.code()) && w.risk().level().equals("LOW")));
         var zone = settings.getTimezone();
         var evening = java.time.Clock.fixed(day.atTime(17, 0).atZone(zone).toInstant(), zone);
-        var job = new AttendanceWatch(db, em, summaries, auth, settings, notifications, evening);
+        var job = new AttendanceWatch(db, em, summaries, auth, settings, notifications, evening, alerts);
         job.remind();
         em.flush();
         job.remind();

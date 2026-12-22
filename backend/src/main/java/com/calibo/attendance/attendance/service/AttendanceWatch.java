@@ -9,6 +9,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.calibo.attendance.auth.service.AlertMail;
 import java.time.*;
 import java.util.*;
 
@@ -21,10 +22,12 @@ public class AttendanceWatch {
     private final SystemSettingsReader settings;
     private final NotificationService notifications;
     private final Clock clock;
+    private final AlertMail alerts;
 
     public AttendanceWatch(JdbcTemplate db, EntityManager em, AttendanceSummaryService summaries,
             AuthorizationService auth, SystemSettingsReader settings, NotificationService notifications,
-            Clock clock) {
+            Clock clock, AlertMail alerts) {
+        this.alerts = alerts;
         this.db = db;
         this.em = em;
         this.summaries = summaries;
@@ -99,6 +102,7 @@ public class AttendanceWatch {
             if (risk != null && sent.add(m.userId())) {
                 notifications.sendNotification(m.userId(), learnerTitle, risk.message(),
                         NotificationType.ATTENDANCE);
+                alerts.learner(m.userId(), day, risk);
             }
         }
         if (pending.isEmpty()) return;
@@ -114,7 +118,9 @@ public class AttendanceWatch {
             }
         }, day, day);
         tasks.forEach((user, batches) -> {
-            if (sent.add(user)) notifications.sendNotification(user, trainerTitle,
+            if (!sent.add(user)) return;
+            alerts.trainer(user, day, batches);
+            notifications.sendNotification(user, trainerTitle,
                     "Please mark outstanding attendance for " + String.join(", ", batches) + ".",
                     NotificationType.ATTENDANCE);
         });
