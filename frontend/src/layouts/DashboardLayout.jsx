@@ -87,7 +87,7 @@ const navigation = {
       icon: GroupsOutlined,
     },
     {
-      label: 'Assignments',
+      label: 'Batch Segregation',
       path: '/admin/assignments',
       icon: AssignmentIndOutlined,
     },

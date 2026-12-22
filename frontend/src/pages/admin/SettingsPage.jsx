@@ -52,7 +52,7 @@ const SETTING_LABELS = {
     'Attendance Correction Window',
 
   'batch.allow_multiple_trainers':
-    'Multiple Trainer Assignments',
+    'Multiple trainers per batch',
 
   'batch.default_working_days':
     'Default Working Days',
@@ -457,7 +457,7 @@ export default function SettingsPage() {
 
       <Alert severity="info">
         These settings control attendance, leave,
-        batch assignments and notification behavior.
+        batch membership and notifications.
         Only authorized administrators can modify them.
       </Alert>
 

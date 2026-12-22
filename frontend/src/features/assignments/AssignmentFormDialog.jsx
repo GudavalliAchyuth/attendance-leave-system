@@ -124,19 +124,19 @@ export default function AssignmentFormDialog({
       }
 
       if (batch.status !== 'ACTIVE') {
-        return 'Assignments require an active batch.';
+        return 'Select an active batch to add members.';
       }
 
       if (!assignedFrom) {
-        return 'Assignment start date is required.';
+        return 'Start date is required.';
       }
 
       if (assignedFrom < batch.startDate) {
-        return 'Assignment cannot start before the batch.';
+        return 'Choose a start date on or after the batch start date.';
       }
 
       if (batch.endDate && !assignedTo) {
-        return 'Assignment end date is required.';
+        return 'End date is required.';
       }
 
       if (assignedTo && assignedTo < assignedFrom) {
@@ -150,7 +150,7 @@ export default function AssignmentFormDialog({
           assignedTo > batch.endDate
         )
       ) {
-        return 'Assignment must be within the batch schedule.';
+        return 'Choose dates within the batch schedule.';
       }
     }
 
@@ -176,14 +176,14 @@ export default function AssignmentFormDialog({
 
     if (mode === 'end') {
       if (!assignedTo) {
-        return 'Assignment end date is required.';
+        return 'End date is required.';
       }
 
       if (
         assignedTo < today ||
         assignedTo < assignment.assignedFrom
       ) {
-        return 'End date cannot be before today or the assignment start date.';
+        return 'End date cannot be before today or the start date.';
       }
 
       if (
@@ -265,7 +265,7 @@ export default function AssignmentFormDialog({
           );
         }
 
-        onSaved('Assignment end date updated successfully.');
+        onSaved('End date updated successfully.');
       }
     } catch (requestError) {
       setError(getErrorMessage(requestError));
@@ -278,8 +278,8 @@ export default function AssignmentFormDialog({
     mode === 'transfer'
       ? 'Transfer Learner'
       : mode === 'end'
-        ? `End ${roleName} Assignment`
-        : `Assign ${roleName}`;
+        ? `Set last day in batch for ${roleName}`
+        : `Add ${roleName}`;
 
   const person = isLearner
     ? assignment?.learner
@@ -344,7 +344,7 @@ export default function AssignmentFormDialog({
                 )}
 
                 <TextField
-                  label="Assignment Start Date"
+                  label="Start date"
                   type="date"
                   value={assignedFrom}
                   onChange={(event) =>
@@ -362,7 +362,7 @@ export default function AssignmentFormDialog({
                 />
 
                 <TextField
-                  label="Assignment End Date"
+                  label="End date"
                   type="date"
                   value={assignedTo}
                   onChange={(event) =>
@@ -381,14 +381,14 @@ export default function AssignmentFormDialog({
 
                 <Alert severity="info">
                   The backend checks account eligibility,
-                  overlapping assignments and trainer policies.
+                  overlapping batch dates and trainer rules.
                 </Alert>
               </>
             )}
 
             {mode !== 'assign' && (
               <Typography fontWeight={600}>
-                {roleName}: {person?.fullName}
+                {roleName}: {person?.fullName} {person?.learnerCode ?? person?.trainerCode}
               </Typography>
             )}
 
@@ -434,7 +434,7 @@ export default function AssignmentFormDialog({
                 />
 
                 <Alert severity="warning">
-                  The previous assignment ends one day
+                  Membership in the previous batch ends one day
                   before the transfer date. Historical
                   attendance records are preserved.
                 </Alert>
@@ -444,7 +444,7 @@ export default function AssignmentFormDialog({
             {mode === 'end' && (
               <>
                 <TextField
-                  label="Last Assigned Date"
+                  label="Last day in batch"
                   type="date"
                   value={assignedTo}
                   onChange={(event) =>
@@ -468,7 +468,7 @@ export default function AssignmentFormDialog({
                 />
 
                 <Alert severity="warning">
-                  This assignment remains valid through
+                  The person stays in this batch through
                   the selected date. Existing records
                   will not be deleted.
                 </Alert>

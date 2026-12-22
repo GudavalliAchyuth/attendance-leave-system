@@ -30,7 +30,7 @@ function checkResponse(draft, data, saving) {
       data.eligible !== rows.length - data.issues.length ||
       data.created !== (saving ? rows.length : 0) || (saving && data.issues.length) ||
       data.issues.some(issue => !ids.delete(issue.batchId))) {
-    throw new Error('Unexpected assignment response.');
+    throw new Error('Unexpected response while updating batch members.');
   }
 }
 
@@ -45,11 +45,11 @@ function Choice(props) {
   if (mode === 'import') return <AssignmentImport {...props} />;
   return (
     <Dialog open onClose={props.onClose} fullWidth maxWidth="xs" aria-labelledby="across-title">
-      <DialogTitle id="across-title">Across batches</DialogTitle>
+      <DialogTitle id="across-title">Bulk actions</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          <Button variant="contained" onClick={() => setMode('import')}>Import learners from CSV or Excel</Button>
-          <Button variant="outlined" onClick={() => setMode('trainer')}>Assign one trainer to multiple batches</Button>
+          <Button variant="contained" onClick={() => setMode('import')}>Add existing learners to batches from CSV or Excel</Button>
+          <Button variant="outlined" onClick={() => setMode('trainer')}>Add one trainer to multiple batches</Button>
         </Stack>
       </DialogContent>
       <DialogActions><Button onClick={props.onClose}>Cancel</Button></DialogActions>
@@ -96,8 +96,8 @@ function Session({ onClose, onSuccess }) {
     } catch (err) {
       setPreview(null);
       const message = err.response || err.isAxiosError ? getErrorMessage(err) : err.message;
-      setError(saving ? 'Save could not be verified. Check the roster before retrying. ' + message
-        : message || 'Could not preview assignments.');
+      setError(saving ? 'Save could not be verified. Check the member list before retrying. ' + message
+        : message || 'Could not preview batch changes.');
     } finally {
       lock.current = false;
       setBusy(false);
@@ -106,7 +106,7 @@ function Session({ onClose, onSuccess }) {
       try {
         await onSuccess?.(saved, draft);
       } catch {
-        setError('Saved successfully. Refresh the roster to see the changes.');
+        setError('Saved successfully. Refresh the member list to see the changes.');
       }
     }
   }
@@ -115,7 +115,7 @@ function Session({ onClose, onSuccess }) {
     <Dialog open fullWidth maxWidth="md" aria-labelledby="bulk-assignment-title"
       onClose={() => { if (!lock.current) onClose(); }}>
       <DialogTitle id="bulk-assignment-title">
-        {result ? 'Assignment results' : preview ? 'Review assignments' : 'Assign a trainer'}
+        {result ? 'Batch changes' : preview ? 'Review batch members' : 'Add a trainer'}
       </DialogTitle>
       {busy && <LinearProgress />}
       <DialogContent dividers key={result ? 'done' : preview ? 'review' : 'edit'}>
@@ -134,7 +134,7 @@ function Session({ onClose, onSuccess }) {
         {preview && !result && <Button disabled={busy} onClick={() => edit(draft)}>Edit</Button>}
         {!result && <Button variant="contained" disabled={busy || Boolean(hint) || Boolean(preview?.issues.length)}
           onClick={proceed}>
-          {busy ? 'Please wait…' : preview ? 'Confirm assignments' : 'Preview'}
+          {busy ? 'Please wait…' : preview ? 'Confirm changes' : 'Preview'}
         </Button>}
       </DialogActions>
     </Dialog>

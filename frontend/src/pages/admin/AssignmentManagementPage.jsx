@@ -133,7 +133,7 @@ function AssignmentHistoryDialog({
       onClose={onClose}
     >
       <DialogTitle>
-        Assignment History — {person.fullName}
+        Batch history — {person.fullName} {person.learnerCode ?? person.trainerCode}
       </DialogTitle>
 
       <DialogContent dividers>
@@ -157,7 +157,7 @@ function AssignmentHistoryDialog({
                     <TableCell>From</TableCell>
                     <TableCell>To</TableCell>
                     <TableCell>Status</TableCell>
-                    <TableCell>Assigned By</TableCell>
+                    <TableCell>Added by</TableCell>
                   </TableRow>
                 </TableHead>
 
@@ -195,7 +195,7 @@ function AssignmentHistoryDialog({
                         />
                       </TableCell>
 
-                      <TableCell data-label="Assigned by">
+                      <TableCell data-label="Added by">
                         {record.assignedByName || '—'}
                       </TableCell>
                     </TableRow>
@@ -204,7 +204,7 @@ function AssignmentHistoryDialog({
                   {!records.length && (
                     <TableRow>
                       <TableCell colSpan={5} align="center">
-                        No assignment history found.
+                        No batch history found.
                       </TableCell>
                     </TableRow>
                   )}
@@ -358,7 +358,7 @@ export default function AssignmentManagementPage() {
 
   function handleBulkSaved(_result, draft) {
     if (!draft) {
-      setSuccessMessage(_result.created + ' learner assignments saved.');
+      setSuccessMessage('Learners added to batches — ' + _result.created);
       refresh();
       return;
     }
@@ -396,8 +396,8 @@ export default function AssignmentManagementPage() {
   return (
     <Stack className="academy-rosters" spacing={3}>
       <PageHeader
-        title="Assignment Management"
-        description="Manage one roster here. Use Across batches for a file import or a shared trainer."
+        title="Batch Segregation"
+        description="Select a batch and date to see its members. Use Bulk actions to work across batches."
         actions={
           <>
             <Button
@@ -405,7 +405,7 @@ export default function AssignmentManagementPage() {
               startIcon={<AddOutlined />}
               onClick={() => setBulkOpen(true)}
             >
-              Across batches
+              Bulk actions
             </Button>
             <Button
               variant="outlined"
@@ -459,7 +459,7 @@ export default function AssignmentManagementPage() {
             />
 
             <TextField
-              label="Roster Date"
+              label="Show members on"
               type="date"
               value={date}
               onChange={(event) =>
@@ -473,7 +473,7 @@ export default function AssignmentManagementPage() {
             {selectedBatch?.status === 'ACTIVE' && (
               <Button variant="contained" onClick={() => setTarget(selectedBatch)}
                 sx={{ whiteSpace: 'nowrap', flexShrink: 0, px: 2, minHeight: 44 }}>
-                Manage assignments
+                Add batch members
               </Button>
             )}
           </Stack>
@@ -482,7 +482,7 @@ export default function AssignmentManagementPage() {
 
       {!selectedBatch && (
         <Alert severity="info">
-          Select a batch to view and manage its assignments.
+          Select a batch to see its learners and trainers.
         </Alert>
       )}
 
@@ -519,7 +519,7 @@ export default function AssignmentManagementPage() {
             <Card>
               <CardContent>
                 <Typography color="text.secondary">
-                  Assigned Learners
+                  Learners in batch
                 </Typography>
 
                 <Typography variant="h4">
@@ -531,7 +531,7 @@ export default function AssignmentManagementPage() {
             <Card>
               <CardContent>
                 <Typography color="text.secondary">
-                  Assigned Trainers
+                  Trainers in batch
                 </Typography>
 
                 <Typography variant="h4">
@@ -589,7 +589,7 @@ export default function AssignmentManagementPage() {
                   }
                   sx={{ whiteSpace: 'nowrap' }}
                 >
-                  Assign {roleName}
+                  Add {roleName}
                 </Button>
               </Stack>
             </CardContent>
@@ -605,9 +605,9 @@ export default function AssignmentManagementPage() {
                     <TableRow>
                       <TableCell>{roleName}</TableCell>
                       <TableCell>Code</TableCell>
-                      <TableCell>Assigned From</TableCell>
-                      <TableCell>Assigned To</TableCell>
-                      <TableCell>Assigned By</TableCell>
+                      <TableCell>Start date</TableCell>
+                      <TableCell>End date</TableCell>
+                      <TableCell>Added by</TableCell>
                       <TableCell align="right">
                         Actions
                       </TableCell>
@@ -649,15 +649,15 @@ export default function AssignmentManagementPage() {
                             {record.assignedTo || 'Open-ended'}
                           </TableCell>
 
-                          <TableCell data-field="Assigned by">
+                          <TableCell data-field="Added by">
                             {record.assignedByName || '—'}
                           </TableCell>
 
                           <TableCell align="right">
-                            <Tooltip title="Assignment history">
+                            <Tooltip title="Batch history">
                               <IconButton
                                 size="small"
-                                aria-label="Assignment history"
+                                aria-label="Batch history"
                                 onClick={() =>
                                   setHistory({ person, role })
                                 }
@@ -689,11 +689,11 @@ export default function AssignmentManagementPage() {
                               )}
 
                             {canEnd && (
-                              <Tooltip title="End assignment">
+                              <Tooltip title="Set last day in batch">
                                 <IconButton
                                   size="small"
                                   color="error"
-                                  aria-label="End assignment"
+                                  aria-label="Set last day in batch"
                                   onClick={() =>
                                     setForm({
                                       mode: 'end',
@@ -721,8 +721,8 @@ export default function AssignmentManagementPage() {
                           sx={{ py: 5 }}
                         >
                           {error
-                            ? 'Roster could not be loaded.'
-                            : `No matching ${roleName.toLowerCase()} assignments for this date.`}
+                            ? 'Could not load batch members.'
+                            : `No matching ${roleName.toLowerCase()}s on this date.`}
                         </TableCell>
                       </TableRow>
                     )}

@@ -132,7 +132,7 @@ export default function LearnerBatchesPage() {
         <Alert severity="info">
           You do not have a currently assigned batch.
           Please contact your administrator for
-          assignment information.
+          batch details.
         </Alert>
       )}
 
@@ -296,7 +296,7 @@ export default function LearnerBatchesPage() {
                     fontWeight={600}
                     sx={{ mb: 2 }}
                   >
-                    Assigned Trainers
+                    Trainers in batch
                   </Typography>
 
                   <Stack spacing={1.5}>
