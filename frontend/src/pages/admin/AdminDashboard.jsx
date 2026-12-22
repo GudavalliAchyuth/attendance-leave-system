@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import useDashboard from '@/services/useDashboard';
 
 import {
   Alert,
@@ -50,7 +50,6 @@ import { useNavigate } from 'react-router-dom';
 
 import KpiCard from '@/components/common/KpiCard';
 import dashboardService from '@/services/dashboardService';
-import { getErrorMessage } from '@/api/apiClient';
 import { useAuth } from '@/context/AuthContext';
 
 const COLORS = {
@@ -161,54 +160,8 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    let active = true;
-
-    async function loadDashboard() {
-      setLoading(true);
-      setError('');
-
-      try {
-        const result =
-          await dashboardService.getAdminDashboard({
-            signal: controller.signal,
-          });
-
-        if (active) {
-          setData(result);
-        }
-      } catch (requestError) {
-        if (
-          active &&
-          !controller.signal.aborted
-        ) {
-          setError(getErrorMessage(requestError));
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadDashboard();
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [reloadKey]);
-
-  function refreshDashboard() {
-    setReloadKey((previous) => previous + 1);
-  }
+  const { data, loading, error, refresh: refreshDashboard, warnings } =
+    useDashboard(dashboardService.getAdminDashboard, 'admin');
 
   const attendance = data?.attendanceSummary;
   const leave = data?.leaveSummary;
@@ -361,6 +314,34 @@ export default function AdminDashboard() {
       </Stack>
 
       {loading && <LinearProgress />}
+
+      {warnings === null && <Alert severity="info">Attendance warnings unavailable. Refresh to retry.</Alert>}
+
+      {warnings?.length > 0 && (
+        <Alert severity="warning" role="status">
+          <details>
+            <summary style={{ cursor: 'pointer' }}>
+              Monthly attendance · {warnings.filter(w => w.risk.level === 'LOW').length} below 75%
+              {' · '}{warnings.filter(w => w.risk.level === 'AT_RISK').length} at risk
+            </summary>
+            <Typography variant="body2" sx={{ my: 1 }}>
+              Active rosters, lowest first. Pending days are excluded. At risk means one full absence would put the learner below 75%.
+            </Typography>
+            <Box sx={{ maxHeight: 260, overflowY: 'auto' }}>
+              {warnings.map(({ code, name, batch, risk }) => (
+                <Box key={code + '-' + batch} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
+                  <strong>{name} · {code} · {batch}</strong>
+                  <Typography variant="body2">
+                    {risk.rate}% {risk.provisional && '(provisional)'} · {risk.level === 'LOW'
+                      ? 'Below target. Full days needed with no more absences — ' + risk.recoveryDays
+                      : 'At risk. One absence would bring attendance to ' + risk.afterAbsence + '%'}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          </details>
+        </Alert>
+      )}
 
       {error && (
         <Alert

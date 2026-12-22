@@ -75,4 +75,6 @@ public interface BatchRepository
     Optional<Batch> findByIdForUpdate(
             @Param("id") Long id
     );
+
+    java.util.List<Batch> findByBatchCodeIn(java.util.Collection<String> codes);
 }

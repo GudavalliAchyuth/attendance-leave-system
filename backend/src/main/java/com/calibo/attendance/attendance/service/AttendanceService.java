@@ -10,6 +10,7 @@ import com.calibo.attendance.attendance.repository.AttendanceRepository;
 import com.calibo.attendance.audit.entity.AttendanceAuditLog;
 import com.calibo.attendance.audit.repository.AttendanceAuditLogRepository;
 import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.auth.authorization.service.ActiveActor;
 import com.calibo.attendance.auth.authorization.service.AuthorizationService;
 import com.calibo.attendance.auth.authorization.service.ResourceAuthorizationService;
 import com.calibo.attendance.batch.entity.Batch;
@@ -382,15 +383,7 @@ AttendanceMapper attendanceMapper,
     }
 
     private User currentUser() {
-
-        return userRepository.findById(
-                        authorizationService
-                                .getCurrentUser()
-                                .userId())
-                .filter(User::isActive)
-                .orElseThrow(() ->
-                        new UnauthorizedException(
-                                "Active user required"));
+        return ActiveActor.require(authorizationService, userRepository);
     }
 
     private String normalizeRemarks(String remarks) {

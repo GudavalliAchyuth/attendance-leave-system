@@ -36,7 +36,7 @@ export function mapBulkRows(matrix, role) {
       }
       order = names.map(name => columns.find(col => header(col.label) === name));
       if (order.some(col => !col)) {
-        throw new Error('Use the matching role template with headers. Remove extra columns, including passwords.');
+        throw new Error('Use the matching template with headers. Remove extra columns, including passwords.');
       }
       const missing = columns.filter(col => col.required && !order.includes(col));
       if (missing.length) {
@@ -44,7 +44,7 @@ export function mapBulkRows(matrix, role) {
       }
       continue;
     }
-    if (entries.length >= MAX_ROWS) throw new Error('Import up to ' + MAX_ROWS + ' accounts at a time.');
+    if (entries.length >= MAX_ROWS) throw new Error('Import up to ' + MAX_ROWS + ' rows at a time.');
     if (cells.slice(order.length).some(value => String(value ?? '').trim())) {
       throw new Error('Row ' + line + ' has values outside the header columns.');
     }
@@ -54,7 +54,7 @@ export function mapBulkRows(matrix, role) {
     });
     entries.push({ line, row });
   }
-  if (!entries.length) throw new Error('Include the header and at least one account.');
+  if (!entries.length) throw new Error('Include the header and at least one data row.');
   return entries;
 }
 

@@ -243,4 +243,95 @@ public class BulkAssignmentService {
     private static AssignTrainerRequest forTrainer(Trainers r, Long id) {
         return new AssignTrainerRequest(r.trainerId(), id, r.assignedFrom(), r.assignedTo());
     }
+
+    public record Mapping(String learnerCode, String batchCode, Long learnerId, Long batchId) {}
+    public record ImportRequest(List<Mapping> rows, LocalDate assignedFrom, LocalDate assignedTo) {}
+    public record CheckedRow(Mapping mapping, String name, String batch, String error) {}
+    public record ImportReport(List<CheckedRow> rows, int created) {}
+
+    @Transactional(readOnly = true)
+    public ImportReport previewImport(ImportRequest input) {
+        return processImport(input, false);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ImportReport confirmImport(ImportRequest input) {
+        return processImport(input, true);
+    }
+
+    private ImportReport processImport(ImportRequest input, boolean save) {
+        checkAccess();
+        if (input == null || input.rows() == null || input.rows().isEmpty()
+                || input.rows().size() > MAX_SELECTION || input.assignedFrom() == null
+                || input.assignedTo() == null || input.assignedTo().isBefore(input.assignedFrom())) {
+            throw new BadRequestException("Choose valid dates and import 1 to 50 rows");
+        }
+        var codes = new HashSet<String>();
+        var repeated = new HashSet<String>();
+        var targets = new HashSet<String>();
+        for (Mapping row : input.rows()) {
+            if (row == null || row.learnerCode() == null || row.batchCode() == null
+                    || row.learnerCode().length() > 100 || row.batchCode().length() > 100) {
+                throw new BadRequestException("Invalid import row");
+            }
+            if (!codes.add(row.learnerCode().strip().toUpperCase(java.util.Locale.ROOT))) {
+                repeated.add(row.learnerCode().strip().toUpperCase(java.util.Locale.ROOT));
+            }
+            targets.add(row.batchCode().strip());
+        }
+        if (save) {
+            if (input.rows().stream().anyMatch(r -> r.learnerId() == null || r.batchId() == null)) {
+                throw new BadRequestException("Preview this file again");
+            }
+            input.rows().stream().map(Mapping::learnerId).distinct().sorted()
+                    .forEach(id -> learners.findByIdForUpdate(id)
+                            .orElseThrow(() -> new ConflictException("Learner changed. Preview again.")));
+            input.rows().stream().map(Mapping::batchId).distinct().sorted()
+                    .forEach(id -> batches.findByIdForUpdate(id)
+                            .orElseThrow(() -> new ConflictException("Batch changed. Preview again.")));
+        }
+        var people = new java.util.HashMap<String, Learner>();
+        learners.findByLearnerCodeIn(input.rows().stream().map(r -> r.learnerCode().strip()).toList())
+                .forEach(l -> people.put(l.getLearnerCode(), l));
+        var groups = new java.util.HashMap<String, Batch>();
+        batches.findByBatchCodeIn(targets).forEach(g -> groups.put(g.getBatchCode(), g));
+        var checked = new ArrayList<CheckedRow>();
+        var byBatch = new java.util.TreeMap<Long, List<Long>>();
+        for (Mapping r : input.rows()) {
+            String code = r.learnerCode().strip();
+            String target = r.batchCode().strip();
+            Learner person = people.get(code);
+            Batch group = groups.get(target);
+            var resolved = new Mapping(code, target, person == null ? null : person.getId(),
+                    group == null ? null : group.getId());
+            String error = null;
+            if (code.isBlank() || person == null) error = "Unknown learner code";
+            else if (target.isBlank() || group == null) error = "Unknown batch code";
+            else if (repeated.contains(code.toUpperCase(java.util.Locale.ROOT))) error = "Repeated learner";
+            else if (save && !resolved.equals(r)) error = "Codes changed. Preview again.";
+            else {
+                try {
+                    assignments.validateLearnerAssignment(new AssignLearnerRequest(person.getId(),
+                            group.getId(), input.assignedFrom(), input.assignedTo()), person, group);
+                    byBatch.computeIfAbsent(group.getId(), ignored -> new ArrayList<>()).add(person.getId());
+                } catch (BadRequestException | BusinessRuleException | ConflictException
+                        | ResourceNotFoundException ex) {
+                    error = ex.getMessage();
+                }
+            }
+            checked.add(new CheckedRow(resolved, person == null ? "" : person.getUser().getFullName(),
+                    group == null ? "" : group.getBatchName(), error));
+        }
+        if (!save) return new ImportReport(checked, 0);
+        if (checked.stream().anyMatch(row -> row.error() != null)) {
+            throw new ConflictException("Roster or codes changed. Check the preview again.");
+        }
+        int created = 0;
+        for (var entry : byBatch.entrySet()) {
+            created += assignLearners(new Learners(entry.getKey(), entry.getValue(),
+                    input.assignedFrom(), input.assignedTo())).created();
+        }
+        if (created != checked.size()) throw new ConflictException("Incomplete import");
+        return new ImportReport(checked, created);
+    }
 }

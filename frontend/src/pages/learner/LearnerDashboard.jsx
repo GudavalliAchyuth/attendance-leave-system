@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import useDashboard from '@/services/useDashboard';
 
 import {
   Alert,
@@ -48,7 +48,6 @@ import LeaveStatusChip
 import dashboardService
   from '@/services/dashboardService';
 
-import { getErrorMessage } from '@/api/apiClient';
 
 // Use the same equivalent-day values for the ring and its text alternative.
 function distributionGradient(items) {
@@ -118,46 +117,8 @@ export default function LearnerDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadDashboard() {
-      setLoading(true);
-      setError('');
-
-      try {
-        const result =
-          await dashboardService.getLearnerDashboard({
-            signal: controller.signal,
-          });
-
-        if (!controller.signal.aborted) {
-          setData(result);
-        }
-      } catch (requestError) {
-        if (!controller.signal.aborted) {
-          setError(getErrorMessage(requestError));
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadDashboard();
-
-    return () => controller.abort();
-  }, [reloadKey]);
-
-  function refresh() {
-    setReloadKey((previous) => previous + 1);
-  }
+  const { data, loading, error, refresh, warnings } =
+    useDashboard(dashboardService.getLearnerDashboard, 'me');
 
   const summary = data?.attendanceSummary;
   const currentBatch = data?.currentBatch;
@@ -296,6 +257,14 @@ export default function LearnerDashboard() {
       />
 
       {loading && <LinearProgress />}
+
+      {warnings === null && <Alert severity="info">Attendance warnings unavailable. Refresh to retry.</Alert>}
+
+      {warnings?.length > 0 && (
+        <Alert severity="warning" action={
+          <Button color="inherit" onClick={() => navigate('/learner/attendance')}>Details</Button>
+        }>{warnings[0]}</Alert>
+      )}
 
       {error && (
         <Alert

@@ -1,3 +1,4 @@
+import { fieldUpdater } from '@/services/formFields';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -194,19 +195,7 @@ export default function ChangePasswordPage() {
     },
   ];
 
-  function updateField(key, value) {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-
-    setErrors((previous) => ({
-      ...previous,
-      [key]: undefined,
-    }));
-
-    setServerError('');
-  }
+  const updateField = fieldUpdater(setForm, setErrors, setServerError);
 
   function validate() {
     const nextErrors = {};

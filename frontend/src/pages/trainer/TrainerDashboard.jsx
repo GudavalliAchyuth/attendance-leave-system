@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import useDashboard from '@/services/useDashboard';
 
 import {
   Alert,
@@ -54,54 +54,13 @@ import AttendanceSummary
 import dashboardService
   from '@/services/dashboardService';
 
-import { getErrorMessage } from '@/api/apiClient';
 
 export default function TrainerDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadDashboard() {
-      setLoading(true);
-      setError('');
-
-      try {
-        const result =
-          await dashboardService.getTrainerDashboard({
-            signal: controller.signal,
-          });
-
-        if (!controller.signal.aborted) {
-          setData(result);
-        }
-      } catch (requestError) {
-        if (!controller.signal.aborted) {
-          setError(
-            getErrorMessage(requestError)
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadDashboard();
-
-    return () => controller.abort();
-  }, [reloadKey]);
-
-  function refresh() {
-    setReloadKey((previous) => previous + 1);
-  }
+  const { data, loading, error, refresh } =
+    useDashboard(dashboardService.getTrainerDashboard);
 
   const batches = data?.batches ?? [];
 
@@ -202,6 +161,12 @@ export default function TrainerDashboard() {
       />
 
       {loading && <LinearProgress />}
+
+      {data?.pendingAttendanceBatches > 0 && (
+        <Alert severity="warning" action={
+          <Button color="inherit" onClick={() => navigate('/trainer/attendance')}>Review</Button>
+        }>Batches with pending attendance today · {data.pendingAttendanceBatches}</Alert>
+      )}
 
       {error && (
         <Alert

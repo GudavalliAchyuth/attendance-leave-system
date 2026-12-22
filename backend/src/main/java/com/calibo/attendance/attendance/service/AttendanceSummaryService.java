@@ -78,7 +78,15 @@ public class AttendanceSummaryService {
             LocalDate date) {
     }
 
+    private record CalendarKey(Long batch, LocalDate day) {}
+
     private static class SummaryData {
+        private final Map<CalendarKey, Boolean> holidays;
+        private final java.util.Set<Long> pendingBatches = new java.util.HashSet<>();
+
+        SummaryData() { this(new HashMap<>()); }
+        SummaryData(Map<CalendarKey, Boolean> holidays) { this.holidays = holidays; }
+
 
         private long holidayDays;
         private long nonWorkingDays;
@@ -326,7 +334,8 @@ public class AttendanceSummaryService {
                 continue;
             }
 
-            if (workingDayService.isHoliday(batch, date)) {
+            if (data.holidays.computeIfAbsent(new CalendarKey(batch.getId(), date),
+                    key -> workingDayService.isHoliday(batch, key.day()))) {
 
                 data.holidayDays++;
                 continue;
@@ -338,11 +347,12 @@ public class AttendanceSummaryService {
                             batch.getId(),
                             date));
 
-            data.workingDays.add(
-                    resolveDay(
-                            date,
-                            attendance,
-                            leaves));
+            var day = resolveDay(date, attendance, leaves);
+            data.workingDays.add(day);
+            if (date.equals(toDate) && day.status() == AttendanceStatus.PENDING
+                    && leaves.stream().noneMatch(l -> l.isPending() && l.coversDate(toDate))) {
+                data.pendingBatches.add(batch.getId());
+            }
         }
     }
 
@@ -501,5 +511,49 @@ public class AttendanceSummaryService {
 
         return first.isAfter(second)
                 ? first : second;
+    }
+
+    record Snapshot(AttendanceSummaryResponse summary, java.util.Set<Long> pendingBatches) {}
+
+    // Internal only. The caller scopes the IDs before loading a month in bulk.
+    Map<Long, Snapshot> monthSnapshots(jakarta.persistence.EntityManager em,
+            List<Long> ids, LocalDate today) {
+        LocalDate start = today.withDayOfMonth(1);
+        Map<Long, Snapshot> result = new HashMap<>();
+        Map<CalendarKey, Boolean> holidays = new HashMap<>();
+        for (int i = 0; i < ids.size(); i += 250) {
+            List<Long> chunk = ids.subList(i, Math.min(i + 250, ids.size()));
+            var links = em.createQuery("""
+                    select a from LearnerBatch a join fetch a.batch join fetch a.learner
+                    where a.learner.id in :ids and a.assignedFrom <= :today
+                    and (a.assignedTo is null or a.assignedTo >= :start)
+                    """, LearnerBatch.class).setParameter("ids", chunk)
+                    .setParameter("start", start).setParameter("today", today).getResultList();
+            Map<AttendanceKey, Attendance> records = new HashMap<>();
+            em.createQuery("""
+                    select a from Attendance a where a.learner.id in :ids
+                    and a.attendanceDate between :start and :today
+                    """, Attendance.class).setParameter("ids", chunk)
+                    .setParameter("start", start).setParameter("today", today).getResultList()
+                    .forEach(a -> records.put(keyOf(a), a));
+            Map<Long, List<LeaveApplication>> leaves = new HashMap<>();
+            em.createQuery("""
+                    select a from LeaveApplication a where a.learner.id in :ids
+                    and a.fromDate <= :today and a.toDate >= :start and a.status in :states
+                    """, LeaveApplication.class).setParameter("ids", chunk)
+                    .setParameter("states", List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED))
+                    .setParameter("start", start).setParameter("today", today).getResultList()
+                    .forEach(a -> leaves.computeIfAbsent(a.getLearner().getId(),
+                            k -> new ArrayList<>()).add(a));
+            Map<Long, SummaryData> totals = new HashMap<>();
+            for (var link : links) {
+                Long id = link.getLearner().getId();
+                collectAssignmentDays(link, start, today, records, leaves.getOrDefault(id, List.of()),
+                        totals.computeIfAbsent(id, k -> new SummaryData(holidays)));
+            }
+            totals.forEach((id, data) -> result.put(id,
+                    new Snapshot(buildResponse(start, today, data), data.pendingBatches)));
+        }
+        return result;
     }
 }

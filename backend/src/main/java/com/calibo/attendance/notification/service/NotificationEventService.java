@@ -116,7 +116,7 @@ public class NotificationEventService {
 
         notificationService.sendNotification(
                 application.getLearner().getUser().getId(),
-                "Leave application updated",
+                application.isApproved() ? "Leave approved" : "Leave rejected",
                 "Your leave application from "
                         + application.getFromDate()
                         + " to "

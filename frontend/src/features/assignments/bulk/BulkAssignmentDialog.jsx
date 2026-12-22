@@ -1,7 +1,8 @@
+import AssignmentImport from './AssignmentImport';
 import { useRef, useState } from 'react';
 import {
   Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle,
-  LinearProgress, MenuItem, Stack, TextField,
+  LinearProgress, Stack,
 } from '@mui/material';
 import { getErrorMessage } from '@/api/apiClient';
 import BulkAssignmentSelection from './BulkAssignmentSelection';
@@ -23,24 +24,41 @@ function selectionHint(draft) {
 }
 
 function checkResponse(draft, data, saving) {
-  const learners = draft.role === 'LEARNER';
-  const rows = learners ? draft.people : draft.batches;
+  const rows = draft.batches;
   const ids = new Set(rows.map(row => row.id));
   if (data?.total !== rows.length || !Array.isArray(data.issues) ||
       data.eligible !== rows.length - data.issues.length ||
       data.created !== (saving ? rows.length : 0) || (saving && data.issues.length) ||
-      data.issues.some(issue => !ids.delete(learners ? issue.learnerId : issue.batchId))) {
+      data.issues.some(issue => !ids.delete(issue.batchId))) {
     throw new Error('Unexpected assignment response.');
   }
 }
 
 // Unmount each session on close so previous selections cannot carry over.
 export default function BulkAssignmentDialog({ open, ...props }) {
-  return open ? <Session {...props} /> : null;
+  return open ? <Choice {...props} /> : null;
 }
 
-function Session({ onClose, onSuccess, initialRole = 'LEARNER' }) {
-  const [draft, setDraft] = useState(() => emptyDraft(initialRole));
+function Choice(props) {
+  const [mode, setMode] = useState('');
+  if (mode === 'trainer') return <Session {...props} />;
+  if (mode === 'import') return <AssignmentImport {...props} />;
+  return (
+    <Dialog open onClose={props.onClose} fullWidth maxWidth="xs" aria-labelledby="across-title">
+      <DialogTitle id="across-title">Across batches</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          <Button variant="contained" onClick={() => setMode('import')}>Import learners from CSV or Excel</Button>
+          <Button variant="outlined" onClick={() => setMode('trainer')}>Assign one trainer to multiple batches</Button>
+        </Stack>
+      </DialogContent>
+      <DialogActions><Button onClick={props.onClose}>Cancel</Button></DialogActions>
+    </Dialog>
+  );
+}
+
+function Session({ onClose, onSuccess }) {
+  const [draft, setDraft] = useState(() => emptyDraft('TRAINER'));
   const [preview, setPreview] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -97,18 +115,13 @@ function Session({ onClose, onSuccess, initialRole = 'LEARNER' }) {
     <Dialog open fullWidth maxWidth="md" aria-labelledby="bulk-assignment-title"
       onClose={() => { if (!lock.current) onClose(); }}>
       <DialogTitle id="bulk-assignment-title">
-        {result ? 'Assignment results' : preview ? 'Review assignments' : 'Bulk assignment'}
+        {result ? 'Assignment results' : preview ? 'Review assignments' : 'Assign a trainer'}
       </DialogTitle>
       {busy && <LinearProgress />}
       <DialogContent dividers key={result ? 'done' : preview ? 'review' : 'edit'}>
         {result ? <BulkAssignmentResult draft={draft} result={result} />
           : preview ? <BulkAssignmentPreview draft={draft} preview={preview} />
           : <Stack spacing={2} inert={busy ? true : undefined}>
-            <TextField select label="Assignment type" value={draft.role}
-              onChange={event => edit(emptyDraft(event.target.value))}>
-              <MenuItem value="LEARNER">Multiple learners to one batch</MenuItem>
-              <MenuItem value="TRAINER">One trainer to multiple batches</MenuItem>
-            </TextField>
             <BulkAssignmentSelection key={draft.role} draft={draft} onChange={edit} />
           </Stack>}
       </DialogContent>

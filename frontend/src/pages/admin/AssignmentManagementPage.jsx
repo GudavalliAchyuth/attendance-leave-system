@@ -357,6 +357,11 @@ export default function AssignmentManagementPage() {
   }
 
   function handleBulkSaved(_result, draft) {
+    if (!draft) {
+      setSuccessMessage(_result.created + ' learner assignments saved.');
+      refresh();
+      return;
+    }
     const params = new URLSearchParams(searchParams);
     params.set('batchId', String(draft.batches[0].id));
     setSearchParams(params);
@@ -392,7 +397,7 @@ export default function AssignmentManagementPage() {
     <Stack className="academy-rosters" spacing={3}>
       <PageHeader
         title="Assignment Management"
-        description="Select a batch to manage its roster or use bulk assignment across batches."
+        description="Manage one roster here. Use Across batches for a file import or a shared trainer."
         actions={
           <>
             <Button
@@ -400,7 +405,7 @@ export default function AssignmentManagementPage() {
               startIcon={<AddOutlined />}
               onClick={() => setBulkOpen(true)}
             >
-              Bulk Assignment
+              Across batches
             </Button>
             <Button
               variant="outlined"
@@ -742,7 +747,6 @@ export default function AssignmentManagementPage() {
 
       <BulkAssignmentDialog
         open={bulkOpen}
-        initialRole={role}
         onClose={() => setBulkOpen(false)}
         onSuccess={handleBulkSaved}
       />

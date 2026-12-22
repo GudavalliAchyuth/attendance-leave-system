@@ -1,3 +1,4 @@
+import { fieldUpdater } from '@/services/formFields';
 import {
   useEffect,
   useRef,
@@ -241,19 +242,7 @@ export default function ApplicationSettingsForm({
     };
   }, [dirty]);
 
-  function updateField(key, value) {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
-
-    setErrors((previous) => ({
-      ...previous,
-      [key]: undefined,
-    }));
-
-    setServerError('');
-  }
+  const updateField = fieldUpdater(setForm, setErrors, setServerError);
 
   function toggleWorkingDay(day) {
     const selected =

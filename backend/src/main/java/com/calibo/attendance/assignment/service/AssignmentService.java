@@ -8,6 +8,7 @@ import com.calibo.attendance.assignment.mapper.AssignmentMapper;
 import com.calibo.attendance.assignment.repository.LearnerBatchRepository;
 import com.calibo.attendance.assignment.repository.TrainerBatchRepository;
 import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.auth.authorization.service.ActiveActor;
 import com.calibo.attendance.auth.authorization.service.AuthorizationService;
 import com.calibo.attendance.auth.authorization.service.ResourceAuthorizationService;
 import com.calibo.attendance.batch.entity.Batch;
@@ -360,15 +361,7 @@ public class AssignmentService {
     }
 
     private User currentUser() {
-
-        return userRepository.findById(
-                        authorizationService
-                                .getCurrentUser()
-                                .userId())
-                .filter(User::isActive)
-                .orElseThrow(() ->
-                        new UnauthorizedException(
-                                "Active user required"));
+        return ActiveActor.require(authorizationService, userRepository);
     }
 
     private LocalDate today() {
