@@ -69,4 +69,6 @@ public interface LearnerRepository
     Optional<Learner> findByIdForUpdate(
             @Param("id") Long id
     );
+
+    java.util.List<Learner> findByLearnerCodeIn(java.util.Collection<String> codes);
 }

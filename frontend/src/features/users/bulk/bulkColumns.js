@@ -2,6 +2,10 @@ export const MAX_ROWS = 50;
 export const MAX_BYTES = 1024 * 1024;
 
 export function bulkColumns(role) {
+  if (role === 'ASSIGNMENT') return [
+    { key: 'learnerCode', label: 'Learner Code', required: true },
+    { key: 'batchCode', label: 'Batch Code', required: true },
+  ];
   if (role !== 'LEARNER' && role !== 'TRAINER') {
     throw new Error('Choose the learner or trainer import first.');
   }

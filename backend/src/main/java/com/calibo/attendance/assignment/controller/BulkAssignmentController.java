@@ -51,4 +51,17 @@ public class BulkAssignmentController {
     public ApiResponse<Result> assignTrainers(@RequestBody Trainers request) {
         return ApiResponse.success("Trainer assigned", service.assignTrainers(request));
     }
+
+    @PostMapping("/import/preview")
+    public ApiResponse<BulkAssignmentService.ImportReport> previewImport(
+            @RequestBody BulkAssignmentService.ImportRequest input) {
+        return ApiResponse.success("Import checked", service.previewImport(input));
+    }
+
+    @PostMapping("/import/confirm")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<BulkAssignmentService.ImportReport> confirmImport(
+            @RequestBody BulkAssignmentService.ImportRequest input) {
+        return ApiResponse.success("Assignments saved", service.confirmImport(input));
+    }
 }
