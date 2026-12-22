@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.report.service;
 
 import com.calibo.attendance.attendance.dto.AttendanceResponse;
@@ -82,15 +81,7 @@ public class ReportExportService {
 
             case MONTHLY -> monthlyTable(filters);
 
-            case BATCH -> learnerTable(
-                    collectPages(page ->
-                            batchReportService.getBatchReport(
-                                    filters.batchId(),
-                                    filters.fromDate(),
-                                    filters.toDate(),
-                                    page,
-                                    PAGE_SIZE)
-                                    .learners()));
+            case BATCH -> batchTable(filters);
 
             case INDIVIDUAL -> individualTable(
                     individualReportService.getIndividualReport(
@@ -234,24 +225,108 @@ public class ReportExportService {
         return new ReportTable(headers, rows);
     }
 
-    private ReportTable monthlyTable(ReportFilterRequest filters) {
+    // Batch report with weighted and average learner attendance.
+private ReportTable batchTable(
+        ReportFilterRequest filters) {
+
+    var data = batchReportService.exportBatchData(
+            filters.batchId(),
+            filters.fromDate(),
+            filters.toDate());
+
+    if (data.rows().size() > MAX_EXPORT_ROWS) {
+        throw new BadRequestException(
+                "Export exceeds 20000 rows. "
+                + "Please select a smaller reporting period");
+    }
+
+    var table = learnerTable(data.rows());
+
+    var headers = new ArrayList<>(table.headers());
+
+    headers.add("Report Weighted Attendance Percentage");
+    headers.add("Report Average Learner Attendance");
+
+    var rows = new ArrayList<List<Object>>();
+
+    boolean firstRow = true;
+
+    for (var values : table.rows()) {
+
+        var row = new ArrayList<>(values);
+
+        row.add(firstRow
+                ? data.summary().attendancePercentage()
+                : null);
+
+        row.add(firstRow
+                ? data.averageLearnerAttendance()
+                : null);
+
+        rows.add(row);
+        firstRow = false;
+    }
+
+    return new ReportTable(headers, rows);
+}
+
+    // Monthly report with aggregate attendance metrics.
+    private ReportTable monthlyTable(
+            ReportFilterRequest filters) {
+
         var data = monthlyReportService.monthlyData(
-                YearMonth.from(filters.fromDate()), filters.batchId());
+                YearMonth.from(filters.fromDate()),
+                filters.batchId());
+
         if (data.rows().size() > MAX_EXPORT_ROWS) {
-            throw new BadRequestException("Export exceeds 20000 rows. Select a smaller batch.");
+            throw new BadRequestException(
+                    "Export exceeds 20000 rows. "
+                    + "Select a smaller batch.");
         }
+
         var table = learnerTable(data.rows());
-        if (data.periods().isEmpty()) return table;
-        var coverage = data.periods().stream().map(ReportPeriod::label)
-                .collect(java.util.stream.Collectors.joining(", "));
+
         var headers = new ArrayList<>(table.headers());
-        headers.add("Trainer assignment dates");
-        var rows = new ArrayList<List<Object>>();
-        for (var values : table.rows()) {
-            var row = new ArrayList<>(values);
-            row.add(coverage);
-            rows.add(row);
+
+        headers.add("Report Weighted Attendance Percentage");
+        headers.add("Report Average Learner Attendance");
+
+        boolean hasPeriods = !data.periods().isEmpty();
+
+        String coverage = data.periods().stream()
+                .map(ReportPeriod::label)
+                .collect(java.util.stream.Collectors
+                        .joining(", "));
+
+        if (hasPeriods) {
+            headers.add("Trainer assignment dates");
         }
+
+        var rows = new ArrayList<List<Object>>();
+
+        boolean firstRow = true;
+
+        for (var values : table.rows()) {
+
+            var row = new ArrayList<>(values);
+
+            row.add(firstRow
+                    ? data.summary().attendancePercentage()
+                    : null);
+
+            row.add(firstRow
+                    ? data.averageLearnerAttendance()
+                    : null);
+
+            if (hasPeriods) {
+                row.add(coverage);
+            }
+
+            rows.add(row);
+
+            firstRow = false;
+        }
+
         return new ReportTable(headers, rows);
     }
 
@@ -328,8 +403,13 @@ public class ReportExportService {
                 "Attended Days",
                 "Attendance Percentage",
                 "Calculation Complete",
-                "Row Type", "Application ID", "Leave Type", "Leave From",
-                "Leave To", "Leave Status", "Submitted UTC");
+                "Row Type",
+                "Application ID",
+                "Leave Type",
+                "Leave From",
+                "Leave To",
+                "Leave Status",
+                "Submitted UTC");
 
         var summary = report.attendanceSummary();
 
@@ -348,22 +428,46 @@ public class ReportExportService {
                 summary.attendedDays(),
                 summary.attendancePercentage(),
                 summary.calculationComplete(),
-                "Summary", null, null, null, null, null, null);
+                "Summary",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
 
         if (report.leaveHistory().size() >= MAX_EXPORT_ROWS) {
-            throw new BadRequestException("Too many applications. Select a shorter period.");
+            throw new BadRequestException(
+                    "Too many applications. Select a shorter period.");
         }
+
         List<List<Object>> rows = new ArrayList<>();
+
         rows.add(row);
+
         for (var application : report.leaveHistory()) {
-            // Leave numeric totals blank on detail rows to avoid double counting.
-            List<Object> detail = new ArrayList<>(row.subList(0, 4));
-            detail.addAll(java.util.Collections.nCopies(10, null));
-            java.util.Collections.addAll(detail, "Leave", application.id().toString(),
-                    application.leaveType(), application.fromDate(), application.toDate(),
-                    application.status(), application.submittedAt());
+
+            // Leave numeric totals blank on detail rows
+            // to avoid double counting.
+            List<Object> detail =
+                    new ArrayList<>(row.subList(0, 4));
+
+            detail.addAll(
+                    java.util.Collections.nCopies(10, null));
+
+            java.util.Collections.addAll(
+                    detail,
+                    "Leave",
+                    application.id().toString(),
+                    application.leaveType(),
+                    application.fromDate(),
+                    application.toDate(),
+                    application.status(),
+                    application.submittedAt());
+
             rows.add(detail);
         }
+
         return new ReportTable(headers, rows);
     }
 
