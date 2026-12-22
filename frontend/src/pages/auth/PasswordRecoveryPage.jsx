@@ -68,6 +68,87 @@ const resetSchema = z
     }
   );
 
+const RESEND_SECONDS = 60;
+const LINK_SECONDS = 15 * 60;
+
+function remaining(start, now) {
+  const elapsed = Math.max(0, Math.floor((now - start) / 1000));
+  return {
+    resend: Math.max(0, RESEND_SECONDS - elapsed),
+    expiry: Math.max(0, LINK_SECONDS - elapsed),
+  };
+}
+
+function clockLabel(seconds) {
+  return [Math.floor(seconds / 60), seconds % 60]
+    .map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+function ResetLinkNotice({ request, onChangeEmail }) {
+  const [time, setTime] = useState(() => remaining(request.start, request.start));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [start, setStart] = useState(request.start);
+
+  useEffect(() => {
+    function update() {
+      const left = remaining(start, Date.now());
+      setTime(left);
+      if (!left.expiry) window.clearInterval(interval);
+    }
+    const interval = window.setInterval(update, 1000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [start]);
+
+  async function resend() {
+    if (busy || time.resend) return;
+    setBusy(true);
+    setError('');
+    try {
+      await authService.forgotPassword(request.email);
+      const next = Date.now();
+      setStart(next);
+      setTime(remaining(next, next));
+    } catch (reason) {
+      setError(getErrorMessage(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Stack spacing={2}>
+      <Alert severity={time.expiry ? 'info' : 'warning'} role="status">
+        {!time.expiry
+          ? 'The 15-minute window has ended. Request a new link below.'
+          : start === request.start
+            ? 'If your account is eligible, look for a reset email in your inbox or spam folder.'
+            : 'Request received. If eligible, use the button in the newest email.'}
+      </Alert>
+      {time.expiry > 0 && (
+        <Box textAlign="center">
+          <Typography variant="body2" color="text.secondary">Estimated time left</Typography>
+          <Typography variant="h5" role="timer" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {clockLabel(time.expiry)}
+          </Typography>
+        </Box>
+      )}
+      {error && <Alert severity="error">{error}</Alert>}
+      <Button variant="contained" size="large" fullWidth onClick={resend}
+        disabled={busy || time.resend > 0}>
+        {busy ? 'Requesting…' : time.resend
+          ? 'Resend link in ' + clockLabel(time.resend)
+          : 'Resend reset link'}
+      </Button>
+      <Button disabled={busy} onClick={onChangeEmail}>Use a different email</Button>
+    </Stack>
+  );
+}
+
 export default function PasswordRecoveryPage({
   mode = 'forgot',
 }) {
@@ -86,6 +167,7 @@ export default function PasswordRecoveryPage({
     }
   }, [isReset]);
 
+  const [request, setRequest] = useState(null);
   const [serverError, setServerError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -130,11 +212,9 @@ export default function PasswordRecoveryPage({
           'Password reset successfully. Please sign in.'
         );
       } else {
-        await authService.forgotPassword(values.email);
-
-        setSuccessMessage(
-          'If your account is eligible, check your inbox and spam folder. Use the latest link within 15 minutes. Wait at least 60 seconds before requesting another.'
-        );
+        const email = values.email.trim();
+        await authService.forgotPassword(email);
+        setRequest({ email, start: Date.now() });
       }
 
       reset();
@@ -183,7 +263,7 @@ export default function PasswordRecoveryPage({
               <Typography variant="h5" fontWeight={700}>
                 {isReset
                   ? 'Reset password'
-                  : 'Forgot password?'}
+                  : request ? 'Check your email' : 'Forgot password?'}
               </Typography>
 
               <Typography
@@ -193,7 +273,9 @@ export default function PasswordRecoveryPage({
               >
                 {isReset
                   ? 'Create a new secure password.'
-                  : 'Enter your registered email. For first sign-in, use your temporary password or contact your administrator.'}
+                  : request
+                    ? 'Use the Reset password button within 15 minutes. Each link works once.'
+                    : 'Enter your registered email. For first sign-in, use your temporary password or contact your administrator.'}
               </Typography>
             </Box>
 
@@ -215,10 +297,14 @@ export default function PasswordRecoveryPage({
               </Alert>
             )}
 
-            {!invalidToken && !successMessage && (
+            {!isReset && request && (
+              <ResetLinkNotice request={request} onChangeEmail={() => setRequest(null)} />
+            )}
+
+            {!invalidToken && !successMessage && (isReset || !request) && (
               <Box
                 component="form"
-                onSubmit={handleSubmit(onSubmit)}
+                onSubmit={(event) => handleSubmit(onSubmit)(event)}
                 noValidate
               >
                 <Stack spacing={2.5}>
