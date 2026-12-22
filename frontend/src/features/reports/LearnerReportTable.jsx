@@ -44,12 +44,13 @@ function AttendancePercentage({ value }) {
   return (
     <Stack
       spacing={0.5}
-      sx={{ minWidth: 100 }}
+      sx={{ minWidth: 0, width: '100%', maxWidth: 160 }}
     >
       <Typography
         variant="body2"
         fontWeight={700}
         color="primary.main"
+        sx={{ whiteSpace: 'nowrap', overflowWrap: 'normal', fontVariantNumeric: 'tabular-nums' }}
       >
         {percentage.toFixed(2)}%
       </Typography>
@@ -101,7 +102,7 @@ export default function LearnerReportTable({
   const columnCount = showLearner ? 16 : 14;
 
   return (
-    <Card className={showLearner ? undefined : 'individual-grid individual-breakdown'}>
+    <Card sx={{ minWidth: 0 }} className={showLearner ? undefined : 'individual-grid individual-breakdown'}>
       <CardContent>
         <Stack spacing={0.5}>
           <Typography
@@ -128,12 +129,12 @@ export default function LearnerReportTable({
       <TableContainer
         className={showLearner ? 'adaptive-list width-1780' : undefined}
         sx={{
-          maxHeight: 650,
+          maxWidth: '100%',
+          maxHeight: 'none',
           overflowX: 'auto',
         }}
       >
         <Table
-          stickyHeader
           size="small"
           sx={{
             minWidth: showLearner ? 1700 : 1450,

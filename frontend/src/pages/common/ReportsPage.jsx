@@ -294,17 +294,20 @@ function BatchReportInformation({ report }) {
             sx={{
               display: 'grid',
               gridTemplateColumns: {
-                xs: 'repeat(2, minmax(0, 1fr))',
-                md: 'repeat(4, minmax(0, 1fr))',
+                xs: 'minmax(0, 1fr)',
+                sm: 'repeat(2, minmax(0, 1fr))',
+                xl: 'repeat(4, minmax(0, 1fr))',
               },
-              gap: 2,
+              gap: { xs: 1.5, sm: 2 },
             }}
           >
             {metrics.map((metric) => (
               <Box
                 key={metric.label}
                 sx={{
-                  p: 2,
+                  p: { xs: 1.5, sm: 2 },
+                  minWidth: 0,
+                  overflowWrap: 'break-word',
                   border: 1,
                   borderColor: 'divider',
                   borderRadius: 2,
@@ -556,7 +559,7 @@ export default function ReportsPage() {
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 2.5, lg: 3 }} sx={{ minWidth: 0, width: '100%' }}>
       <PageHeader
         title={
           role === 'LEARNER'
@@ -656,12 +659,6 @@ export default function ReportsPage() {
             report={report}
           />
 
-          <ReportExport
-            coverage={coverage}
-            selection={exportSelection}
-            disabled={loading}
-          />
-
           <ReportSummaryCards
             reportType={reportType}
             report={report}
@@ -750,6 +747,12 @@ export default function ReportsPage() {
               {...paginationProps}
             />
           )}
+
+          <ReportExport
+            coverage={coverage}
+            selection={exportSelection}
+            disabled={loading}
+          />
         </>
       )}
     </Stack>

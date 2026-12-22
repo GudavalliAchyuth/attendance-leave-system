@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import apiClient, { getErrorMessage, unwrapResponse } from '@/api/apiClient';
 
 export default function useDashboard(load, watch) {
@@ -8,35 +8,44 @@ export default function useDashboard(load, watch) {
   const [warnings, setWarnings] = useState([]);
   const [reload, setReload] = useState(0);
 
+  const refresh = useCallback(() => {
+    setReload(value => value + 1);
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    async function request() {
+
+    async function requestDashboard() {
       setLoading(true);
       setError('');
-      setWarnings([]);
       try {
         const result = await load({ signal });
-        if (signal.aborted) return;
-        setData(result);
+        if (!signal.aborted) setData(result);
       } catch (err) {
         if (!signal.aborted) setError(getErrorMessage(err));
-        return;
       } finally {
         if (!signal.aborted) setLoading(false);
       }
-      if (watch) {
-        try {
-          const records = unwrapResponse(await apiClient.get('/attendance/watch/' + watch, { signal }));
-          if (!signal.aborted) setWarnings(records);
-        } catch {
-          if (!signal.aborted) setWarnings(null);
-        }
+    }
+
+    async function requestWarnings() {
+      setWarnings([]);
+      if (!watch) return;
+      try {
+        const records = unwrapResponse(
+          await apiClient.get('/attendance/watch/' + watch, { signal })
+        );
+        if (!signal.aborted) setWarnings(records);
+      } catch {
+        if (!signal.aborted) setWarnings(null);
       }
     }
-    request();
+
+    requestDashboard();
+    requestWarnings();
     return () => controller.abort();
   }, [load, watch, reload]);
 
-  return { data, loading, error, warnings, refresh: () => setReload(value => value + 1) };
+  return { data, loading, error, warnings, refresh };
 }

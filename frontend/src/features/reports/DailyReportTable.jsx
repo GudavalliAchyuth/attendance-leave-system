@@ -45,7 +45,7 @@ export default function DailyReportTable({
   const columnCount = showLearner ? 9 : 7;
 
   return (
-    <Card className={showLearner ? undefined : 'individual-grid individual-history'}>
+    <Card sx={{ minWidth: 0 }} className={showLearner ? undefined : 'individual-grid individual-history'}>
       <CardContent>
         <Stack spacing={0.5}>
           <Typography
@@ -69,12 +69,12 @@ export default function DailyReportTable({
       <TableContainer
         className={showLearner ? 'adaptive-list width-1180' : undefined}
         sx={{
-          maxHeight: 650,
+          maxWidth: '100%',
+          maxHeight: 'none',
           overflowX: 'auto',
         }}
       >
         <Table
-          stickyHeader
           size="small"
           sx={{
             minWidth: showLearner ? 1150 : 850,
@@ -186,7 +186,7 @@ export default function DailyReportTable({
                 <TableCell data-label="Remarks">
                   <Box
                     sx={{
-                      minWidth: 150,
+                      minWidth: 0,
                       maxWidth: 300,
                       whiteSpace: 'pre-wrap',
                       overflowWrap: 'anywhere',

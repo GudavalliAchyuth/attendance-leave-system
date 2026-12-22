@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.report.service;
 
 import com.calibo.attendance.attendance.dto.AttendanceSummaryResponse;
@@ -172,7 +171,7 @@ public class MonthlyReportService {
                 new ArrayList<>();
 
         List<AttendanceSummaryResponse> summaries =
-                new ArrayList<>();
+                new ArrayList<>(batches.size());
 
         Set<Long> uniqueLearnerIds =
                 new HashSet<>();
@@ -235,7 +234,7 @@ public class MonthlyReportService {
                 BigDecimal::add);
     }
 
-    List<BigDecimal> percentages = new ArrayList<>();
+    List<BigDecimal> percentages = new ArrayList<>(eligible.size());
 
     for (Long learnerId : eligible.keySet()) {
 

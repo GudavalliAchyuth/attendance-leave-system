@@ -239,7 +239,10 @@ export default function LearnerDashboard() {
   ];
 
   return (
-    <Stack spacing={3}>
+    <Stack
+  spacing={{ xs: 2, sm: 2.5, lg: 3 }}
+  sx={{ minWidth: 0 }}
+>
       <PageHeader
         title={`Welcome, ${data?.learner?.fullName || user?.fullName || 'Learner'}`}
         description={data?.learner?.learnerCode
@@ -396,14 +399,16 @@ export default function LearnerDashboard() {
 
       <Box
         sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: 'minmax(0, 1fr)',
-            sm: 'repeat(2, minmax(0, 1fr))',
-            md: 'repeat(4, minmax(0, 1fr))',
-          },
-          gap: 2,
-        }}
+  display: 'grid',
+  gridTemplateColumns: {
+    xs: 'minmax(0, 1fr)',
+    sm: 'repeat(2, minmax(0, 1fr))',
+    md: 'repeat(2, minmax(0, 1fr))',
+    xl: 'repeat(4, minmax(0, 1fr))',
+  },
+  gap: { xs: 1.5, sm: 2 },
+  alignItems: 'stretch',
+}}
       >
         {metrics.map((metric) => (
           <KpiCard
