@@ -94,6 +94,24 @@ public interface AttendanceRepository
             @Param("date") LocalDate date
     );
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"learner.user", "batch"})
+    @Query("""
+            SELECT a FROM Attendance a
+            JOIN a.learner l JOIN l.user u
+            WHERE a.attendanceDate BETWEEN :fromDate AND :toDate
+              AND (:batchId IS NULL OR a.batch.id = :batchId)
+              AND (:status IS NULL OR a.status = :status)
+              AND (:keyword = '' OR LOCATE(LOWER(:keyword), LOWER(u.fullName)) > 0
+                   OR LOCATE(LOWER(:keyword), LOWER(l.learnerCode)) > 0)
+            """)
+    Page<Attendance> searchHistory(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("batchId") Long batchId,
+            @Param("status") AttendanceStatus status,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
     @Query("""
             SELECT a
             FROM Attendance a

@@ -645,6 +645,16 @@ AttendanceMapper attendanceMapper,
             LocalDate toDate,
             int page,
             int size) {
+        return getLearnerHistory(learnerId, fromDate, toDate, null, page, size);
+    }
+
+    public Page<AttendanceResponse> getLearnerHistory(
+            Long learnerId,
+            LocalDate fromDate,
+            LocalDate toDate,
+            AttendanceStatus status,
+            int page,
+            int size) {
 
         authorizationService.requireAnyPermission(
                 Permission.ATTENDANCE_READ_ALL,
@@ -665,6 +675,10 @@ AttendanceMapper attendanceMapper,
                     "Learner not found");
         }
 
+        if (status != null) {
+            return attendanceRepository.searchAttendance(fromDate, toDate, null, learnerId,
+                    status, historyPage(page, size)).map(attendanceMapper::toResponse);
+        }
         return attendanceRepository
                 .findByLearner_IdAndAttendanceDateBetween(
                         learnerId,
@@ -685,6 +699,15 @@ AttendanceMapper attendanceMapper,
             LocalDate toDate,
             int page,
             int size) {
+        return getOwnHistory(fromDate, toDate, null, page, size);
+    }
+
+    public Page<AttendanceResponse> getOwnHistory(
+            LocalDate fromDate,
+            LocalDate toDate,
+            AttendanceStatus status,
+            int page,
+            int size) {
 
         Long learnerId =
                 resourceAuthorizationService
@@ -694,6 +717,7 @@ AttendanceMapper attendanceMapper,
                 learnerId,
                 fromDate,
                 toDate,
+                status,
                 page,
                 size);
     }
@@ -724,6 +748,17 @@ AttendanceMapper attendanceMapper,
             LocalDate fromDate,
             LocalDate toDate,
             AttendanceStatus status,
+            int page,
+            int size) {
+        return getBatchHistory(batchId, fromDate, toDate, status, "", page, size);
+    }
+
+    public Page<AttendanceResponse> getBatchHistory(
+            Long batchId,
+            LocalDate fromDate,
+            LocalDate toDate,
+            AttendanceStatus status,
+            String keyword,
             int page,
             int size) {
 
@@ -761,24 +796,39 @@ AttendanceMapper attendanceMapper,
             }
         }
 
-        return attendanceRepository.searchAttendance(
-                        fromDate,
-                        toDate,
-                        batchId,
-                        null,
-                        status,
-                        PageRequest.of(
-                                page,
-                                size,
-                                Sort.by("attendanceDate")
-                                        .descending()
-                                        .and(Sort.by("id")
-                                                .descending())))
-                .map(attendanceMapper::toResponse);
+        if (keyword == null || keyword.isBlank()) {
+            return attendanceRepository.searchAttendance(fromDate, toDate, batchId, null,
+                    status, historyPage(page, size)).map(attendanceMapper::toResponse);
+        }
+        return matchingHistory(batchId, fromDate, toDate, status, keyword, page, size);
     }
 
+    public Page<AttendanceResponse> getAcademyHistory(LocalDate fromDate, LocalDate toDate,
+            AttendanceStatus status, String keyword, int page, int size) {
+        authorizationService.requirePermission(Permission.ATTENDANCE_READ_ALL);
+        if (!authorizationService.getCurrentUser().isAdmin()) {
+            throw new org.springframework.security.access.AccessDeniedException("Admin access required");
+        }
+        validateHistoryRequest(fromDate, toDate, page, size);
+        if (java.time.temporal.ChronoUnit.DAYS.between(fromDate, toDate) > 365) {
+            throw new BadRequestException("Maximum history range is 366 days");
+        }
+        return matchingHistory(null, fromDate, toDate, status, keyword, page, size);
+    }
 
-private void requireNoPendingLeave(
+    private Page<AttendanceResponse> matchingHistory(Long batchId, LocalDate fromDate,
+            LocalDate toDate, AttendanceStatus status, String keyword, int page, int size) {
+        String query = keyword == null ? "" : keyword.strip();
+        if (query.length() > 100) throw new BadRequestException("Search is limited to 100 characters");
+        return attendanceRepository.searchHistory(fromDate, toDate, batchId, status, query,
+                historyPage(page, size)).map(attendanceMapper::toResponse);
+    }
+
+    private PageRequest historyPage(int page, int size) {
+        return PageRequest.of(page, size, Sort.by("attendanceDate", "id").descending());
+    }
+
+    private void requireNoPendingLeave(
         Long learnerId,
         LocalDate attendanceDate) {
 
