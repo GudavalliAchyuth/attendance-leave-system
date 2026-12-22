@@ -167,6 +167,7 @@ function getReportPage(reportType, report) {
 }
 
 function ReportInformation({
+  coverage,
   selection,
   report,
 }) {
@@ -223,11 +224,8 @@ function ReportInformation({
           <Divider />
 
           <Typography variant="body2">
-            <strong>Report Period:</strong>
-            {' '}
-            {filters.fromDate}
-            {' to '}
-            {filters.toDate}
+            <strong>{coverage ? 'Your assigned dates' : 'Report period'}</strong>
+            {' · '}{coverage || (filters.fromDate + ' to ' + filters.toDate)}
           </Typography>
 
           {reportType !== 'INDIVIDUAL' && (
@@ -511,6 +509,13 @@ export default function ReportsPage() {
 
   const reportType = selection?.reportType;
 
+  const coverage = reportType === 'MONTHLY' && report?.assignmentPeriods?.length
+    ? report.assignmentPeriods.map(({ from, to }) => {
+        const first = dayjs(from).format('D MMM YYYY');
+        return from === to ? first : first + ' – ' + dayjs(to).format('D MMM YYYY');
+      }).join(', ')
+    : '';
+
   const exportSelection =
     selection && report
       ? {
@@ -646,11 +651,13 @@ export default function ReportsPage() {
       {report && selection && (
         <>
           <ReportInformation
+            coverage={coverage}
             selection={selection}
             report={report}
           />
 
           <ReportExport
+            coverage={coverage}
             selection={exportSelection}
             disabled={loading}
           />

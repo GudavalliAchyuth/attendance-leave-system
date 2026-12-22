@@ -20,6 +20,7 @@ import {
 
 import dayjs from 'dayjs';
 
+import reportService from '@/services/reportService';
 import batchService from '@/services/batchService';
 import accountService from '@/services/accountService';
 
@@ -106,6 +107,8 @@ export default function ReportFilters({
   const [month, setMonth] =
     useState(currentMonth);
 
+  const trainerMonth = role === 'TRAINER' && reportType === 'MONTHLY' ? month : null;
+
   const [fromDate, setFromDate] =
     useState(monthStart);
 
@@ -150,6 +153,7 @@ export default function ReportFilters({
     const controller = new AbortController();
 
     async function loadBatches() {
+      setBatches([]);
       setBatchLoading(true);
       setBatchError('');
 
@@ -159,9 +163,11 @@ export default function ReportFilters({
             ? await loadAdminBatches(
                 controller.signal
               )
-            : await batchService.getMyBatches({
-                signal: controller.signal,
-              });
+            : trainerMonth !== null
+              ? trainerMonth
+                ? await reportService.getTrainerMonthlyBatches(trainerMonth, controller.signal)
+                : []
+              : await batchService.getMyBatches({ signal: controller.signal });
 
         if (!controller.signal.aborted) {
           setBatches(result ?? []);
@@ -180,7 +186,7 @@ export default function ReportFilters({
     loadBatches();
 
     return () => controller.abort();
-  }, [role, reloadKey]);
+  }, [role, reloadKey, trainerMonth]);
 
   useEffect(() => {
     if (
@@ -349,6 +355,12 @@ export default function ReportFilters({
         reportType !== 'INDIVIDUAL'
       );
 
+    if (trainerMonth && (batchLoading || batchError ||
+        !batches.some(batch => batch.id === selectedBatch?.id))) {
+      setValidationError('Choose a batch assigned to you in the selected month.');
+      return;
+    }
+
     if (requiresBatch && !selectedBatch) {
       setValidationError(
         'Please select a batch.'
@@ -502,12 +514,36 @@ export default function ReportFilters({
               ))}
             </TextField>
 
+            {reportType === 'MONTHLY' && (
+              <TextField
+                fullWidth
+                required
+                type="month"
+                label="Report Month"
+                value={month}
+                disabled={loading}
+                onChange={(event) => {
+                  if (role === 'TRAINER') {
+                    setSelectedBatch(null);
+                    setBatches([]);
+                  }
+                  setMonth(event.target.value);
+                  setValidationError('');
+                }}
+                slotProps={{
+                  inputLabel: { shrink: true },
+                  htmlInput: { max: currentMonth },
+                }}
+              />
+            )}
+
             {showBatch && (
               <Autocomplete
                 options={batches}
                 value={selectedBatch}
                 loading={batchLoading}
-                disabled={loading}
+                disabled={loading || batchLoading || trainerMonth === ''}
+                noOptionsText={trainerMonth ? 'No matching batch for this month' : 'No matches'}
                 getOptionLabel={(batch) =>
                   `${batch.batchCode} - ${batch.batchName}`
                 }
@@ -527,9 +563,11 @@ export default function ReportFilters({
                         : 'Batch (Optional)'
                     }
                     helperText={
-                      batchRequired
-                        ? 'Select an available batch'
-                        : 'Leave empty for all batches'
+                      trainerMonth !== null
+                        ? 'Only batches assigned to you in this month are listed.'
+                        : batchRequired
+                          ? 'Select an available batch'
+                          : 'Leave empty for all batches'
                     }
                   />
                 )}
@@ -590,23 +628,7 @@ export default function ReportFilters({
               />
             )}
 
-            {reportType === 'MONTHLY' && (
-              <TextField
-                fullWidth
-                required
-                type="month"
-                label="Report Month"
-                value={month}
-                disabled={loading}
-                onChange={(event) =>
-                  setMonth(event.target.value)
-                }
-                slotProps={{
-                  inputLabel: { shrink: true },
-                  htmlInput: { max: currentMonth },
-                }}
-              />
-            )}
+
 
             {showDateRange && (
               <>
@@ -648,6 +670,12 @@ export default function ReportFilters({
             )}
           </Box>
 
+          {trainerMonth && !batchLoading && !batchError && !batches.length && (
+            <Alert severity="info">
+              No batch assignments found for this month. Choose another month.
+            </Alert>
+          )}
+
           {reportType === 'MONTHLY' &&
             month === currentMonth && (
               <Alert severity="info">
@@ -669,6 +697,7 @@ export default function ReportFilters({
               startIcon={<AssessmentOutlined />}
               disabled={
                 loading ||
+                (trainerMonth !== null && (!selectedBatch || Boolean(batchError))) ||
                 (showBatch && batchLoading)
               }
             >

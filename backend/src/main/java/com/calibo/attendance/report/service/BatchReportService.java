@@ -22,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.calibo.attendance.report.dto.ReportPeriod;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -133,9 +134,36 @@ public class BatchReportService {
             LocalDate fromDate,
             LocalDate toDate) {
 
-        reportSupportService.requireBatchAccess(
-                batch.getId(), fromDate, toDate);
+        return calculatePeriods(batch, List.of(new ReportPeriod(fromDate, toDate)));
+    }
 
+    record AssignedMonth(Batch batch, List<ReportPeriod> periods) {}
+
+    List<AssignedMonth> assignedMonths(LocalDate first, LocalDate last) {
+        reportSupportService.validatePeriod(first, last);
+        Long trainer = reportSupportService.assignedReportTrainer();
+        Map<Long, Batch> batches = new TreeMap<>();
+        Map<Long, java.util.SortedSet<LocalDate>> dates = new TreeMap<>();
+        for (var assignment : trainerBatchRepository.reportMemberships(trainer, first, last)) {
+            var batch = assignment.getBatch();
+            for (var day = first; !day.isAfter(last); day = day.plusDays(1)) {
+                if (!assignment.isAssignedOn(day) || day.isBefore(batch.getStartDate())
+                        || (batch.getEndDate() != null && day.isAfter(batch.getEndDate()))) continue;
+                batches.put(batch.getId(), batch);
+                dates.computeIfAbsent(batch.getId(), ignored -> new java.util.TreeSet<>()).add(day);
+            }
+        }
+        return batches.values().stream().map(batch ->
+                new AssignedMonth(batch, ReportPeriod.ranges(dates.get(batch.getId())))).toList();
+    }
+
+    BatchReportData calculatePeriods(Batch batch, List<ReportPeriod> periods) {
+        if (periods.isEmpty()) throw new IllegalArgumentException("Empty report period");
+        for (var period : periods) {
+            reportSupportService.requireBatchAccess(batch.getId(), period.from(), period.to());
+        }
+        var fromDate = periods.getFirst().from();
+        var toDate = periods.getLast().to();
         Map<Long, Learner> learners = new TreeMap<>();
 
         learnerBatchRepository
@@ -144,12 +172,8 @@ public class BatchReportService {
                         Pageable.unpaged())
                 .getContent()
                 .stream()
-                .filter(assignment ->
-                        !assignment.getAssignedFrom()
-                                .isAfter(toDate)
-                        && (assignment.getAssignedTo() == null
-                            || !assignment.getAssignedTo()
-                                    .isBefore(fromDate)))
+                .filter(assignment -> periods.stream().anyMatch(period ->
+                        period.overlaps(assignment.getAssignedFrom(), assignment.getAssignedTo())))
                 .forEach(assignment ->
                         learners.put(
                                 assignment.getLearner().getId(),
@@ -163,12 +187,11 @@ public class BatchReportService {
 
         for (Learner learner : learners.values()) {
 
-            AttendanceSummaryResponse summary =
-                    reportCalculationService.calculate(
-                            learner,
-                            batch,
-                            fromDate,
-                            toDate);
+            // Calculate only authorized intervals. Combine raw totals before rounding.
+            var parts = periods.stream().map(period -> reportCalculationService.calculate(
+                    learner, batch, period.from(), period.to())).toList();
+            var summary = parts.size() == 1 ? parts.getFirst()
+                    : dashboardSummaryService.combine(fromDate, toDate, parts);
 
             summaries.add(summary);
 

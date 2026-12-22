@@ -80,15 +80,7 @@ public class ReportExportService {
                                     PAGE_SIZE)
                                     .records()));
 
-            case MONTHLY -> learnerTable(
-                    collectPages(page ->
-                            monthlyReportService.getMonthlyReport(
-                                    YearMonth.from(
-                                            filters.fromDate()),
-                                    filters.batchId(),
-                                    page,
-                                    PAGE_SIZE)
-                                    .learners()));
+            case MONTHLY -> monthlyTable(filters);
 
             case BATCH -> learnerTable(
                     collectPages(page ->
@@ -239,6 +231,27 @@ public class ReportExportService {
                     record.remarks()));
         }
 
+        return new ReportTable(headers, rows);
+    }
+
+    private ReportTable monthlyTable(ReportFilterRequest filters) {
+        var data = monthlyReportService.monthlyData(
+                YearMonth.from(filters.fromDate()), filters.batchId());
+        if (data.rows().size() > MAX_EXPORT_ROWS) {
+            throw new BadRequestException("Export exceeds 20000 rows. Select a smaller batch.");
+        }
+        var table = learnerTable(data.rows());
+        if (data.periods().isEmpty()) return table;
+        var coverage = data.periods().stream().map(ReportPeriod::label)
+                .collect(java.util.stream.Collectors.joining(", "));
+        var headers = new ArrayList<>(table.headers());
+        headers.add("Trainer assignment dates");
+        var rows = new ArrayList<List<Object>>();
+        for (var values : table.rows()) {
+            var row = new ArrayList<>(values);
+            row.add(coverage);
+            rows.add(row);
+        }
         return new ReportTable(headers, rows);
     }
 

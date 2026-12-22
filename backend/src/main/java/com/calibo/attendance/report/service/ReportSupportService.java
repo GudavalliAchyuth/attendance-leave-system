@@ -86,6 +86,12 @@ public class ReportSupportService {
         }
     }
 
+    Long assignedReportTrainer() {
+        authorizationService.requireTrainer();
+        authorizationService.requirePermission(Permission.REPORT_READ_ASSIGNED);
+        return resourceAuthorizationService.getCurrentTrainerId();
+    }
+
     public Batch requireBatchAccess(
             Long batchId,
             LocalDate fromDate,

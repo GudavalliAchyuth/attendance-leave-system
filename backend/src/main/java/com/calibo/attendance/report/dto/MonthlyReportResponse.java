@@ -22,7 +22,13 @@ public record MonthlyReportResponse(
 
         PageResponse<LearnerReportRow> learners,
 
-        Instant generatedAt
-
+        Instant generatedAt,
+        java.util.List<ReportPeriod> assignmentPeriods
 ) {
+    public MonthlyReportResponse(YearMonth month, Long batchId, String batchName,
+            long totalLearners, long totalBatches, AttendanceSummaryResponse summary,
+            PageResponse<LearnerReportRow> learners, Instant generatedAt) {
+        this(month, batchId, batchName, totalLearners, totalBatches, summary, learners,
+                generatedAt, java.util.List.of());
+    }
 }

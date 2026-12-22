@@ -20,6 +20,16 @@ import java.util.Optional;
 public interface TrainerBatchRepository
         extends JpaRepository<TrainerBatch, Long> {
 
+    @Query("""
+            select a from TrainerBatch a join fetch a.batch b
+            where a.trainer.id = :trainerId
+              and a.assignedFrom <= :periodEnd and (a.assignedTo is null or a.assignedTo >= :periodStart)
+              and b.startDate <= :periodEnd and (b.endDate is null or b.endDate >= :periodStart)
+            order by b.id, a.assignedFrom
+            """)
+    List<TrainerBatch> reportMemberships(@Param("trainerId") Long trainerId,
+            @Param("periodStart") LocalDate first, @Param("periodEnd") LocalDate last);
+
     Page<TrainerBatch> findByTrainer_Id(
             Long trainerId,
             Pageable pageable

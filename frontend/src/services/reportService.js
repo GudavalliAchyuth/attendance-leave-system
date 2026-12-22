@@ -44,6 +44,12 @@ export const reportService = {
     return unwrapResponse(response);
   },
 
+  async getTrainerMonthlyBatches(month, signal) {
+    return unwrapResponse(await apiClient.get('/reports/monthly/batches', {
+      params: { month }, signal,
+    }));
+  },
+
   async getMonthlyReport(params = {}, config = {}) {
     const response = await apiClient.get(
       '/reports/monthly',
