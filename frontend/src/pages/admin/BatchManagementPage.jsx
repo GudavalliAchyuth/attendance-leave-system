@@ -253,7 +253,7 @@ export default function BatchManagementPage() {
     if (nextStatus === 'INACTIVE') {
       return (
         `Deactivate "${batch.batchName}"? ` +
-        'Existing attendance and assignment records will be preserved.'
+        'Existing attendance and batch membership records will be preserved.'
       );
     }
 
@@ -411,7 +411,7 @@ export default function BatchManagementPage() {
               <Box className="batch-tools">
                 {batch.status === 'ACTIVE' && (
                   <Button variant="contained" size="small" onClick={() => setTarget(batch)}>
-                    Manage assignments
+                    Add batch members
                   </Button>
                 )}
                 <Stack direction="row" spacing={0.5} alignItems="center" useFlexGap flexWrap="wrap">
@@ -442,11 +442,11 @@ export default function BatchManagementPage() {
                     </IconButton>
                   </Tooltip>
 
-                  <Tooltip title="View roster and assignment history">
+                  <Tooltip title="View members and batch history">
                     <IconButton
                       size="small"
                       color="primary"
-                      aria-label="View roster and assignment history"
+                      aria-label="View members and batch history"
                       onClick={() =>
                         navigate(
                           `/admin/assignments?batchId=${batch.id}`

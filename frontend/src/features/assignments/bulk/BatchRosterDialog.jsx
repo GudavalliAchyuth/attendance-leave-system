@@ -72,21 +72,21 @@ export default function BatchRosterDialog({ batch, date, onClose, onSaved }) {
       else setPreview(result);
     } catch (err) {
       setPreview(null);
-      setError((saving ? 'Check the roster before retrying. ' : '') +
+      setError((saving ? 'Check the member list before retrying. ' : '') +
         (err.isAxiosError ? getErrorMessage(err) : err.message));
     } finally {
       lock.current = false;
       setBusy(false);
     }
-    if (saved) onSaved(payload, total + ' assignment' + (total === 1 ? '' : 's') +
-      ' saved for ' + batch.batchCode + ' from ' + period.assignedFrom + '.');
+    if (saved) onSaved(payload, total + ' member' + (total === 1 ? '' : 's') +
+      ' added to ' + batch.batchCode + ' from ' + period.assignedFrom + '.');
   }
 
   return (
     <Dialog open fullScreen={compact} fullWidth maxWidth="sm" aria-labelledby="roster-title"
       onClose={() => { if (!lock.current) onClose(); }}>
       <DialogTitle id="roster-title" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 0.5, pb: 1.5 }}>
-        {preview ? 'Review assignments' : 'Manage assignments'}
+        {preview ? 'Review batch members' : 'Add batch members'}
         <Typography component="span" display="block" color="text.secondary" variant="body2"
           sx={{ overflowWrap: 'anywhere' }}>
           {batch.batchName} · {batch.batchCode}
@@ -96,11 +96,11 @@ export default function BatchRosterDialog({ batch, date, onClose, onSaved }) {
       <DialogContent dividers key={preview ? 'review' : 'edit'} sx={{ px: { xs: 2, sm: 3 } }}>
         {preview ? (
           <Stack spacing={2}>
-            <Typography variant="body2" fontWeight={600}>Assignment period · {dayjs(period.assignedFrom).format('DD MMM YYYY')} – {period.assignedTo ? dayjs(period.assignedTo).format('DD MMM YYYY') : 'Open-ended'}</Typography>
+            <Typography variant="body2" fontWeight={600}>Membership dates · {dayjs(period.assignedFrom).format('DD MMM YYYY')} – {period.assignedTo ? dayjs(period.assignedTo).format('DD MMM YYYY') : 'Open-ended'}</Typography>
             <Alert severity={blocked ? 'warning' : 'success'}>
               {preview.eligible} of {total} eligible. {blocked
                 ? 'Resolve the conflicts and preview again. Nothing has been saved.'
-                : 'Confirm to add everyone together. Existing assignments will stay in place.'}
+                : 'Confirm to add everyone together. Current members will stay in their batches.'}
             </Alert>
             {reviewGroup('Learners', learners, 'learnerId', setLearners)}
             {reviewGroup('Trainers', trainers, 'trainerId', setTrainers)}
@@ -108,7 +108,7 @@ export default function BatchRosterDialog({ batch, date, onClose, onSaved }) {
         ) : (
           <Stack spacing={1.5} inert={busy ? true : undefined}>
             <Typography variant="body2" color="text.secondary">
-              Add up to 50 people for the same dates. Existing assignments stay in place.
+              Add up to 50 people for the same dates. Current members stay in their batches.
             </Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ pt: 1 }}>
               <TextField type="date" size="small" required fullWidth label="Start date"

@@ -129,7 +129,7 @@ export default function TrainerBatchesPage() {
     <Stack spacing={3}>
       <PageHeader
         title="My Assigned Batches"
-        description="View your assigned batches, schedules and learner rosters."
+        description="View your assigned batches, schedules and learner lists."
         actions={
           <Button
             variant="outlined"
@@ -143,9 +143,7 @@ export default function TrainerBatchesPage() {
       />
 
       <Alert severity="info">
-        Batch creation, learner assignment and
-        trainer assignment are managed by
-        administrators. You can view the batches
+        Administrators create batches and manage their members. You can view the batches
         assigned to you.
       </Alert>
 

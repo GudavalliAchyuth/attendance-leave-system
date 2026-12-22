@@ -319,7 +319,7 @@ export default function LeaveManagementPage() {
             {isAdmin && (
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField fullWidth label="Batch name or code" value={batch}
-                  helperText="Matches assignments during the leave period"
+                  helperText="Matches the learner’s batch during the leave period"
                   slotProps={{ htmlInput: { maxLength: 120 } }}
                   onChange={(event) => setBatch(event.target.value)} />
                 <TextField fullWidth label="Learner name or code" value={learner}

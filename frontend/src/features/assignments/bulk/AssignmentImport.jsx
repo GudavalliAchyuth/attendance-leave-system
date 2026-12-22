@@ -39,7 +39,7 @@ export default function AssignmentImport({ onClose, onSuccess }) {
       if (review) saved = result;
       else setReview(result.rows.map((row, i) => ({ ...row, line: entries[i].line })));
     } catch (err) {
-      setError((review ? 'Check the roster before retrying. ' : '') +
+      setError((review ? 'Check the member list before retrying. ' : '') +
         (err.isAxiosError ? getErrorMessage(err) : err.message));
       setReview(null);
     } finally {
@@ -55,11 +55,11 @@ export default function AssignmentImport({ onClose, onSuccess }) {
   return (
     <Dialog open fullWidth maxWidth="sm" aria-labelledby="import-title"
       onClose={() => { if (!lock.current) onClose(); }}>
-      <DialogTitle id="import-title">{review ? 'Review assignments' : 'Import learner assignments'}</DialogTitle>
+      <DialogTitle id="import-title">{review ? 'Review batch members' : 'Add existing learners to batches'}</DialogTitle>
       {busy && <LinearProgress />}
       <DialogContent dividers>
         {!review ? <Stack spacing={2}>
-          <Typography variant="body2">Use one row per learner with Learner Code and Batch Code.
+          <Typography variant="body2">This file updates batch membership for existing accounts. Use one row per learner with Learner Code and Batch Code.
             Match codes exactly. Upload up to 50 rows in one sheet, maximum 1 MiB.</Typography>
           <Button component="a" download="assignments.csv"
             href="data:text/csv;charset=utf-8,Learner%20Code%2CBatch%20Code%0D%0A">Download CSV template</Button>

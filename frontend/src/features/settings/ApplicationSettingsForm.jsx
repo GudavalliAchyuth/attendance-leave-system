@@ -478,7 +478,7 @@ export default function ApplicationSettingsForm({
 
         <SettingsSection
           title="Batch Settings"
-          description="Configure trainer assignments and default working days."
+          description="Set trainer rules and default working days."
           icon={GroupsOutlined}
         >
           <PolicySwitch
@@ -496,7 +496,7 @@ export default function ApplicationSettingsForm({
 
           {!form.allowMultipleTrainers && (
             <Alert severity="warning">
-              Existing overlapping trainer assignments
+              Overlapping trainer dates
               may prevent this policy from being saved.
             </Alert>
           )}

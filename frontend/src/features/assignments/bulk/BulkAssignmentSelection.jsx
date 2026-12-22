@@ -19,7 +19,7 @@ export default function BulkAssignmentSelection({ draft, onChange }) {
   return (
     <Stack spacing={2.5}>
       <Typography color="text.secondary" variant="body2">
-        Assign one trainer to up to 50 active batches.
+        Add one trainer to up to 50 active batches.
         {' '}The same dates apply to every selection.
       </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -38,7 +38,7 @@ export default function BulkAssignmentSelection({ draft, onChange }) {
       <Divider />
       {targets}
       <Alert severity="info">
-        Selections stay across pages and filters. Assignment status is shown for the start date.
+        Selections stay across pages and filters. Membership is shown for the start date.
         Preview checks the full date range.
       </Alert>
     </Stack>

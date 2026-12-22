@@ -376,7 +376,7 @@ export default function BatchFormDialog({
             {editing && (
               <Alert severity="warning">
                 Schedule changes may be restricted
-                when the batch already has assignments.
+                when the batch already has members.
                 Existing attendance records must remain
                 consistent.
               </Alert>
