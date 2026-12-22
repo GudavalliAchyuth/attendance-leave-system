@@ -58,7 +58,7 @@ public class OtpMailer {
                 """.formatted(href);
     }
 
-    private void sendMessage(String email, String subject, String text, String html) {
+    void sendMessage(String email, String subject, String text, String html) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("sender", Map.of("email", sender, "name", "Calibo AI Academy"));
         payload.put("to", List.of(Map.of("email", email)));
@@ -74,6 +74,7 @@ public class OtpMailer {
             if (status / 100 != 2) throw new IllegalStateException("Mail provider rejected request");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            throw new IllegalStateException("Mail delivery interrupted", ex);
         } catch (java.io.IOException ex) {
             throw new IllegalStateException("Mail delivery unavailable");
         }
