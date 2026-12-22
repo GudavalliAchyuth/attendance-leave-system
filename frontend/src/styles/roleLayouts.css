@@ -183,3 +183,49 @@ main.academy-main { padding-bottom: 104px; }
 .adaptive-list td .MuiTypography-root { min-width: 0; overflow-wrap: anywhere; }
 .adaptive-list td .MuiChip-root { max-width: 100%; height: auto; min-height: 24px; }
 .adaptive-list td .MuiChip-label { white-space: normal; }
+
+/* Responsive dashboard improvements */
+
+.academy-main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.academy-main > .MuiStack-root {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.academy-main .MuiCardContent-root {
+  min-width: 0;
+}
+
+.academy-main .recharts-wrapper {
+  max-width: 100%;
+}
+
+.academy-main .MuiAlert-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 599px) {
+  .academy-main .MuiAlert-root {
+    flex-wrap: wrap;
+  }
+
+  .academy-main .MuiAlert-action {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  .academy-main .filter-controls > .MuiButton-root {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .academy-main .page-heading {
+    overflow-wrap: anywhere;
+  }
+}

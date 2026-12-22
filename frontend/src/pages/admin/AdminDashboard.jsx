@@ -73,9 +73,10 @@ const kpiGrid = {
   gridTemplateColumns: {
     xs: 'minmax(0, 1fr)',
     sm: 'repeat(2, minmax(0, 1fr))',
-    lg: 'repeat(4, minmax(0, 1fr))',
+    xl: 'repeat(4, minmax(0, 1fr))',
   },
-  gap: 2.5,
+  gap: { xs: 1.5, sm: 2 },
+  alignItems: 'stretch',
 };
 
 const chartGrid = {
@@ -84,7 +85,7 @@ const chartGrid = {
     xs: 'minmax(0, 1fr)',
     lg: 'repeat(2, minmax(0, 1fr))',
   },
-  gap: 3,
+  gap: { xs: 2, sm: 3 },
 };
 
 function ChartEmpty({ message }) {
@@ -113,7 +114,7 @@ function ChartCard({
 }) {
   return (
     <Card sx={{ minWidth: 0 }}>
-      <CardContent sx={{ p: 3 }}>
+      <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="h6">
           {title}
         </Typography>
@@ -264,7 +265,7 @@ export default function AdminDashboard() {
     data?.recentLeaveApplications ?? [];
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={{ xs: 2, sm: 2.5, lg: 3 }} sx={{ minWidth: 0 }}>
       {/* Page heading */}
 
       <Stack
@@ -532,7 +533,7 @@ export default function AdminDashboard() {
         >
           {totalToday > 0 ? (
             <>
-              <Box sx={{ height: 270 }}>
+              <Box sx={{ height: { xs: 240, sm: 270 }, minWidth: 0 }}>
                 <ResponsiveContainer
                   width="100%"
                   height="100%"
@@ -615,7 +616,7 @@ export default function AdminDashboard() {
           }
         >
           {totalMonthly > 0 ? (
-            <Box sx={{ height: 320 }}>
+            <Box sx={{ height: { xs: 280, sm: 320 }, minWidth: 0 }}>
               <ResponsiveContainer
                 width="100%"
                 height="100%"
@@ -708,7 +709,7 @@ export default function AdminDashboard() {
           subtitle="Current month leave application status"
         >
           {totalLeave > 0 ? (
-            <Box sx={{ height: 270 }}>
+            <Box sx={{ height: { xs: 240, sm: 270 }, minWidth: 0 }}>
               <ResponsiveContainer
                 width="100%"
                 height="100%"
@@ -814,7 +815,7 @@ export default function AdminDashboard() {
       {/* Recent leave applications */}
 
       <Card>
-        <CardContent sx={{ p: 3 }}>
+        <CardContent sx={{ p: { xs: 2, sm: 3 } }}>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={2}

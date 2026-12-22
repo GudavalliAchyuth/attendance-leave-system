@@ -216,17 +216,18 @@ export default function ReportSummaryCards({
   report,
   loading = false,
 }) {
-  const isDaily = reportType === 'DAILY';
-  const isAggregate =
+const isDaily = reportType === 'DAILY';
+
+const isAggregate =
   reportType === 'BATCH' ||
   reportType === 'MONTHLY';
 
-  const summary =
-    reportType === 'INDIVIDUAL'
-      ? report?.attendanceSummary
-      : report?.summary;
+const summary =
+  reportType === 'INDIVIDUAL'
+    ? report?.attendanceSummary
+    : report?.summary;
 
-  const metrics = isDaily
+const metrics = isDaily
   ? buildDailyMetrics(report)
   : buildSummaryMetrics(summary);
 
@@ -237,8 +238,7 @@ if (isAggregate) {
   );
 
   if (attendanceMetric) {
-    attendanceMetric.title =
-      'Weighted Attendance';
+    attendanceMetric.title = 'Weighted Attendance';
   }
 
   metrics.push({
@@ -270,7 +270,10 @@ if (isAggregate) {
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack
+  spacing={{ xs: 2, sm: 2.5, lg: 3 }}
+  sx={{ minWidth: 0 }}
+>
       <Typography variant="h6" fontWeight={700}>
         Report Summary
       </Typography>
@@ -300,9 +303,15 @@ if (isAggregate) {
           gridTemplateColumns: {
             xs: 'minmax(0, 1fr)',
             sm: 'repeat(2, minmax(0, 1fr))',
-            md: 'repeat(4, minmax(0, 1fr))',
+            md: isAggregate
+              ? 'repeat(3, minmax(0, 1fr))'
+              : 'repeat(2, minmax(0, 1fr))',
+            lg: isAggregate
+              ? 'repeat(3, minmax(0, 1fr))'
+              : 'repeat(4, minmax(0, 1fr))',
           },
-          gap: 2,
+          gap: { xs: 1.5, sm: 2 },
+          alignItems: 'stretch',
         }}
       >
         {metrics.map((metric) => (
@@ -315,41 +324,79 @@ if (isAggregate) {
       </Box>
 
       {report && !isDaily && summary && (
-        <Card>
-          <CardContent>
-            <Stack spacing={1}>
-              <Typography variant="h6">
-                Additional Attendance Details
-              </Typography>
+  <Card sx={{ minWidth: 0 }}>
+    <CardContent>
+      <Typography
+        variant="h6"
+        fontWeight={600}
+        sx={{ mb: 2 }}
+      >
+        Additional Attendance Details
+      </Typography>
 
-              <Typography variant="body2">
-                Full-day Leave:
-                {' '}{summary.fullDayLeaveDays ?? 0}
-              </Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: {
+            xs: 'minmax(0, 1fr)',
+            sm: 'repeat(2, minmax(0, 1fr))',
+            lg: 'repeat(3, minmax(0, 1fr))',
+          },
+          gap: 1.5,
+        }}
+      >
+        {[
+          {
+            label: 'Full-day Leave',
+            value: summary.fullDayLeaveDays,
+          },
+          {
+            label: 'Half-day Leave',
+            value: summary.halfDayLeaveDays,
+          },
+          {
+            label: 'Holidays',
+            value: summary.holidayDays,
+          },
+          {
+            label: 'Non-working Days',
+            value: summary.nonWorkingDays,
+          },
+          {
+            label: 'Attended Equivalent Days',
+            value: summary.attendedDays,
+          },
+        ].map((item) => (
+          <Box
+            key={item.label}
+            sx={{
+              p: 1.5,
+              border: '1px solid',
+              borderColor: 'divider',
+              borderRadius: 2,
+              minWidth: 0,
+            }}
+          >
+            <Typography
+              variant="body2"
+              color="text.secondary"
+            >
+              {item.label}
+            </Typography>
 
-              <Typography variant="body2">
-                Half-day Leave:
-                {' '}{summary.halfDayLeaveDays ?? 0}
-              </Typography>
-
-              <Typography variant="body2">
-                Holidays:
-                {' '}{summary.holidayDays ?? 0}
-              </Typography>
-
-              <Typography variant="body2">
-                Non-working Days:
-                {' '}{summary.nonWorkingDays ?? 0}
-              </Typography>
-
-              <Typography variant="body2">
-                Attended Equivalent Days:
-                {' '}{summary.attendedDays ?? 0}
-              </Typography>
-            </Stack>
-          </CardContent>
-        </Card>
-      )}
+            <Typography
+              variant="h6"
+              fontWeight={600}
+              sx={{ mt: 0.5 }}
+            >
+              {item.value ?? 0}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </CardContent>
+  </Card>
+)}
 
       {report && (
         <Box
@@ -380,8 +427,8 @@ if (isAggregate) {
                 >
                   <Box
                     sx={{
-                      height: { xs: 280, sm: 320 },
-                      minWidth: 420,
+                      height: { xs: 260, sm: 300, lg: 320 },
+                      minWidth: { xs: 280, sm: 360 },
                     }}
                   >
                     <ResponsiveContainer
@@ -403,13 +450,13 @@ if (isAggregate) {
                         />
 
                         <XAxis
-                          dataKey="name"
-                          interval={0}
-                          angle={-15}
-                          textAnchor="end"
-                          height={60}
-                          tick={{ fontSize: 11 }}
-                        />
+                            dataKey="name"
+                            interval={0}
+                            angle={-25}
+                            textAnchor="end"
+                            height={70}
+                            tick={{ fontSize: 10 }}
+                          />
 
                         <YAxis
                           allowDecimals={!isDaily}
@@ -457,7 +504,13 @@ if (isAggregate) {
               </Typography>
 
               {hasData ? (
-                <Box sx={{ height: { xs: 280, sm: 320 } }}>
+                <Box
+  sx={{
+    height: { xs: 260, sm: 300, lg: 320 },
+    width: '100%',
+    minWidth: 0,
+  }}
+>
                   <ResponsiveContainer
                     width="100%"
                     height="100%"

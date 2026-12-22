@@ -505,7 +505,13 @@ export default function DashboardLayout() {
           borderColor: 'divider',
         }}
       >
-        <Toolbar sx={{ gap: 2 }}>
+        <Toolbar
+          sx={{
+            gap: { xs: 0.5, sm: 1.5, lg: 2 },
+            px: { xs: 1.5, sm: 3 },
+            minWidth: 0,
+          }}
+          >
           {!desktop && (
             <IconButton
               edge="start"
@@ -516,13 +522,21 @@ export default function DashboardLayout() {
             </IconButton>
           )}
 
-          <Typography
-            variant="h6"
-            noWrap
-            sx={{ flexGrow: 1 }}
-          >
-            {currentPage}
-          </Typography>
+      <Typography
+        variant="h6"
+        noWrap
+        sx={{
+          flexGrow: 1,
+          minWidth: 0,
+          fontSize: {
+            xs: '1rem',
+            sm: '1.125rem',
+            lg: '1.25rem',
+           },
+        }}
+      >
+        {currentPage}
+      </Typography>
 
           {/* Notification icon with unread count */}
 
@@ -690,6 +704,7 @@ export default function DashboardLayout() {
             sx={{
               '& .MuiDrawer-paper': {
                 width: DRAWER_WIDTH,
+                maxWidth: '85vw',
                 border: 0,
               },
             }}
@@ -720,18 +735,20 @@ export default function DashboardLayout() {
         component="main"
         className="academy-main"
         sx={{
-          flexGrow: 1,
-          minWidth: 0,
-          width: {
-            xs: '100%',
-            lg: `calc(100% - ${DRAWER_WIDTH}px)`,
-          },
-          p: {
-            xs: 2,
-            sm: 3,
-            lg: 4,
-          },
-        }}
+  flexGrow: 1,
+  minWidth: 0,
+  maxWidth: '100%',
+  width: {
+    xs: '100%',
+    lg: `calc(100% - ${DRAWER_WIDTH}px)`,
+  },
+  p: {
+    xs: 1.5,
+    sm: 2.5,
+    lg: 3,
+    xl: 4,
+  },
+}}
       >
         <Toolbar />
 

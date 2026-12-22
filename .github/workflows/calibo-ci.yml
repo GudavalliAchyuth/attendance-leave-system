@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - working-directory: frontend
         run: |
           npm ci --no-fund --no-audit
@@ -43,6 +45,31 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Prepare Maven and resolve dependencies
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          maven_dir="$RUNNER_TEMP/calibo-maven"
+          mkdir -p "$maven_dir"
+          docker run --rm --network none --entrypoint tar maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 \
+            -C /usr/share/maven -cf - . | tar -xf - -C "$maven_dir"
+          "$maven_dir/bin/mvn" --version
+          echo "$maven_dir/bin" >> "$GITHUB_PATH"
+          log="$RUNNER_TEMP/calibo-maven-resolution.log"
+          for attempt in 1 2 3; do
+            if "$maven_dir/bin/mvn" -B -ntp -U dependency:go-offline > "$log" 2>&1; then
+              cat "$log"
+              break
+            fi
+            cat "$log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Connection reset|Read timed out|Connect timed out' "$log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
       - name: Run tests against an isolated database
         working-directory: backend
         shell: bash
@@ -75,13 +102,7 @@ jobs:
           export SPRING_FLYWAY_PASSWORD="$pw" SPRING_DATASOURCE_PASSWORD="$pw"
           export JWT_SECRET="$key" APP_SECURITY_JWT_SECRET="$key"
           export JWT_ISSUER=calibo-attendance JWT_AUDIENCE=calibo-attendance-api JWT_ACCESS_TOKEN_EXPIRATION=15m
-          # Use the same Maven distribution as the container builds with setup-java's JDK.
-          maven_dir="$RUNNER_TEMP/calibo-maven"
-          mkdir -p "$maven_dir"
-          docker run --rm --network none --entrypoint tar maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 \
-            -C /usr/share/maven -cf - . | tar -xf - -C "$maven_dir"
-          "$maven_dir/bin/mvn" --version
-          "$maven_dir/bin/mvn" -B -ntp -DfailIfNoTests=true test
+          "$RUNNER_TEMP/calibo-maven/bin/mvn" -B -ntp -DfailIfNoTests=true test
           python3 - <<'PY'
           from pathlib import Path
           from xml.etree import ElementTree as ET

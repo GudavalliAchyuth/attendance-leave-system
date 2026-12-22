@@ -23,9 +23,9 @@
   .individual-grid tbody tr {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
-    gap: 16px;
+    gap: 12px 16px;
     border-top: 1px solid rgba(128,128,128,.3);
-    padding: 18px;
+    padding: 16px;
   }
   .individual-grid tbody td {
     display: block;
@@ -68,4 +68,9 @@
   }
   .individual-grid .MuiTablePagination-spacer { display: none; }
   .individual-grid .MuiTablePagination-actions { margin-left: 4px; }
+}
+
+.individual-grid tbody td[data-label="Attendance %"] .MuiTypography-root {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }

@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.report.service;
 
 import com.calibo.attendance.assignment.repository.LearnerBatchRepository;
@@ -191,10 +190,10 @@ public class BatchReportService {
                                 assignment.getLearner()));
 
         List<LearnerReportRow> rows =
-                new ArrayList<>();
+                new ArrayList<>(learners.size());
 
         List<AttendanceSummaryResponse> summaries =
-                new ArrayList<>();
+                new ArrayList<>(learners.size());
 
         for (Learner learner : learners.values()) {
 

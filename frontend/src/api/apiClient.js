@@ -79,10 +79,18 @@ apiClient.interceptors.request.use(async (config) => {
     throw new Error('Invalid API request URL');
   }
 
+  if (config.signal?.aborted) {
+    throw new axios.CanceledError();
+  }
+
   let token = tokenManager.getToken();
 
   if (token && tokenManager.isExpired()) {
     token = await refreshAccessToken();
+  }
+
+  if (config.signal?.aborted) {
+    throw new axios.CanceledError();
   }
 
   if (token) {
@@ -102,6 +110,7 @@ apiClient.interceptors.response.use(
       error.response?.status !== 401 ||
       !originalRequest ||
       originalRequest._retry ||
+      originalRequest.signal?.aborted ||
       !tokenManager.getToken()
     ) {
       return Promise.reject(error);
@@ -120,6 +129,10 @@ apiClient.interceptors.response.use(
         tokenManager.hasValidToken()
           ? currentToken
           : await refreshAccessToken();
+
+      if (originalRequest.signal?.aborted) {
+        throw new axios.CanceledError();
+      }
 
       originalRequest.headers.Authorization = `Bearer ${token}`;
 
