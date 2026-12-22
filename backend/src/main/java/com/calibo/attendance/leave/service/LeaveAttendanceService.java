@@ -46,44 +46,49 @@ public class LeaveAttendanceService {
         this.workingDayService = workingDayService;
     }
 
-    public Map<LocalDate, Batch> getWorkingDates(
-            Long learnerId,
-            LocalDate fromDate,
-            LocalDate toDate) {
+    record Schedule(Map<LocalDate, Batch> working, Map<LocalDate, String> excluded) {}
 
-        if (fromDate == null || toDate == null
-                || toDate.isBefore(fromDate)
-                || toDate.isAfter(fromDate.plusDays(365))) {
-
-            throw new BusinessRuleException(
-                    "Invalid leave date range");
-        }
-
-        Map<LocalDate, Batch> result = new TreeMap<>();
-
-        for (LocalDate date = fromDate;
-             !date.isAfter(toDate);
-             date = date.plusDays(1)) {
-
-            var assignment =
-                    assignmentRepository.findAssignmentOnDate(
-                            learnerId, date);
-
-            if (assignment.isEmpty()) {
-                continue;
-            }
-
-            Batch batch = assignment.get().getBatch();
-
-            if (workingDayService.isWorkingDay(batch, date)) {
-
-                result.put(date, batch);
-            }
-        }
-
-        return result;
+    @Transactional(readOnly = true)
+    public Map<LocalDate, Batch> getWorkingDates(Long learnerId, LocalDate from, LocalDate to) {
+        return schedule(learnerId, from, to).working();
     }
 
+    // One membership range query, then one holiday lookup per membership.
+    Schedule schedule(Long learnerId, LocalDate from, LocalDate to) {
+        if (from == null || to == null || to.isBefore(from)
+                || java.time.temporal.ChronoUnit.DAYS.between(from, to) > 365) {
+            throw new BusinessRuleException("Invalid leave date range");
+        }
+        Map<LocalDate, Batch> working = new TreeMap<>();
+        Map<LocalDate, String> excluded = new TreeMap<>();
+        from.datesUntil(to.plusDays(1)).forEach(d -> excluded.put(d, "NO_BATCH"));
+        Set<LocalDate> covered = new HashSet<>();
+        for (var membership : assignmentRepository.findOverlappingAssignments(learnerId, from, to)) {
+            var batch = membership.getBatch();
+            var start = membership.getAssignedFrom().isAfter(from) ? membership.getAssignedFrom() : from;
+            var end = membership.getAssignedTo() == null || membership.getAssignedTo().isAfter(to)
+                    ? to : membership.getAssignedTo();
+            var dates = new HashSet<>(workingDayService.getWorkingDates(batch, start, end));
+            for (var d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                if (!covered.add(d)) {
+                    throw new BusinessRuleException("Two batches cover the same day. Please contact your administrator.");
+                }
+                if (dates.contains(d)) {
+                    working.put(d, batch);
+                    excluded.remove(d);
+                } else if (!workingDayService.isWithinBatchPeriod(batch, d)) {
+                    excluded.put(d, "OUTSIDE_BATCH");
+                } else if (!workingDayService.isScheduledWorkingDay(batch, d)) {
+                    excluded.put(d, "DAY_OFF");
+                } else {
+                    excluded.put(d, "HOLIDAY");
+                }
+            }
+        }
+        return new Schedule(working, excluded);
+    }
+
+    @Transactional(readOnly = true)
     public BigDecimal calculateLeaveDays(
             LeaveApplication application) {
 

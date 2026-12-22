@@ -341,8 +341,8 @@ export default function PasswordRecoveryPage({
                                   }
                                 >
                                   {showPassword
-                                    ? <VisibilityOff />
-                                    : <Visibility />}
+                                    ? <Visibility />
+                                    : <VisibilityOff />}
                                 </IconButton>
                               </InputAdornment>
                             ),

@@ -3,6 +3,10 @@ import apiClient, {
 } from '@/api/apiClient';
 
 export const leaveService = {
+  async calendar(params, signal) {
+    return unwrapResponse(await apiClient.get('/leaves/me/calendar', { params, signal }));
+  },
+
   async downloadDocument(id) {
     const response = await apiClient.get(`/leaves/${id}/document`, {
       responseType: 'blob',

@@ -372,8 +372,8 @@ export default function AccountFormDialog({
                             edge="end"
                           >
                             {showPassword
-                              ? <VisibilityOff />
-                              : <Visibility />}
+                              ? <Visibility />
+                              : <VisibilityOff />}
                           </IconButton>
                         </InputAdornment>
                       ),

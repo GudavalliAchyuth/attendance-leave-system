@@ -60,6 +60,16 @@ public class LeaveController {
                 .body(file.bytes());
     }
 
+    @GetMapping("/me/calendar")
+    @PreAuthorize("hasRole('LEARNER')")
+    public org.springframework.http.ResponseEntity<ApiResponse<LeaveService.LeaveCalendar>> calendar(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Cache-Control", "private, no-store")
+                .body(ApiResponse.success("Leave calendar", leaveService.calendar(from, to)));
+    }
+
     @GetMapping("/me")
     @PreAuthorize("hasRole('LEARNER')")
     public ApiResponse<PageResponse<LeaveResponse>>

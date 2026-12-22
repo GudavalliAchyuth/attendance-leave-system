@@ -330,4 +330,38 @@ class LeaveDocumentIntegrationTest {
             assertEquals("PENDING", sheet.getRow(2).getCell(19).getStringCellValue());
         }
     }
+
+    @Test
+    void calendarShowsExistingLeaveAndSkipsDaysOff() {
+        var sat = day.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SATURDAY));
+        var calendar = leaves.calendar(day, sat.plusDays(1));
+        assertEquals("PENDING", calendar.excluded().get(day));
+        assertEquals("DAY_OFF", calendar.excluded().get(sat));
+        assertEquals("DAY_OFF", calendar.excluded().get(sat.plusDays(1)));
+        assertEquals(settings.today(), leaves.calendar(null, null).today());
+    }
+
+    @Test
+    void calendarUsesOnlySignedInLearnerMemberships() {
+        authenticate(secondUser);
+        assertEquals("NO_BATCH", leaves.calendar(day, day).excluded().get(day));
+    }
+
+    @Test
+    void calendarRejectsOversizedRanges() {
+        assertThrows(BadRequestException.class, () -> leaves.calendar(day, day.plusDays(366)));
+    }
+
+    @Test
+    void calendarMatchesEligibleHalfDaySubmission() {
+        var next = day.plusDays(1);
+        while (next.isBefore(batch.getEndDate()) && !workingDays.isWorkingDay(batch, next)) {
+            next = next.plusDays(1);
+        }
+        assertEquals(java.util.List.of(next), leaves.calendar(next, next).available());
+        var response = leaves.applyLeave(new CreateLeaveRequest(LeaveType.HALF_DAY,
+                next, next, "Test half day request", null));
+        assertNotNull(response.id());
+        assertEquals("PENDING", leaves.calendar(next, next).excluded().get(next));
+    }
 }

@@ -16,6 +16,9 @@ import {
 } from '@mui/material';
 
 import dayjs from 'dayjs';
+import LeaveDates from './LeaveDates';
+import useCalendar from './useCalendar';
+import { summarize } from './leaveDays';
 
 import leaveService
   from '@/services/leaveService';
@@ -26,16 +29,14 @@ export default function LeaveApplicationDialog({
   onClose,
   onSaved,
 }) {
-  const today = dayjs().format('YYYY-MM-DD');
-
   const [leaveType, setLeaveType] =
     useState('FULL_DAY');
 
   const [fromDate, setFromDate] =
-    useState(today);
+    useState('');
 
   const [toDate, setToDate] =
-    useState(today);
+    useState('');
 
   const [file, setFile] = useState(null);
   const [reason, setReason] = useState('');
@@ -43,34 +44,26 @@ export default function LeaveApplicationDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const calendarDays =
-    fromDate &&
-    toDate &&
-    toDate >= fromDate
-      ? dayjs(toDate).diff(
-          dayjs(fromDate),
-          'day'
-        ) + 1
-      : 0;
+  const [version, setVersion] = useState(0);
+  const half = leaveType === 'HALF_DAY';
+  const preview = useCalendar(fromDate, toDate, version, Boolean(fromDate && toDate));
+  const summary = summarize(preview?.data, fromDate, toDate, half);
+  const ready = Boolean(summary?.days);
 
-  function changeLeaveType(value) {
-    setLeaveType(value);
-
-    if (value === 'HALF_DAY') {
-      setToDate(fromDate);
-    }
+  function retry() {
+    setVersion(previous => previous + 1);
   }
 
-  function changeFromDate(value) {
-    setFromDate(value);
+  function changeLeaveType(value) {
+    setError('');
+    setLeaveType(value);
+    if (value === 'HALF_DAY') setToDate(fromDate);
+  }
 
-    if (
-      leaveType === 'HALF_DAY' ||
-      !toDate ||
-      value > toDate
-    ) {
-      setToDate(value);
-    }
+  function choose(part, date) {
+    setError('');
+    if (part === 'start') setFromDate(date);
+    setToDate(date);
   }
 
   function validate() {
@@ -116,7 +109,7 @@ export default function LeaveApplicationDialog({
   async function submit(event) {
     event.preventDefault();
 
-    if (saving) return;
+    if (saving || !ready) return;
 
     const validationError = validate();
 
@@ -142,6 +135,7 @@ export default function LeaveApplicationDialog({
         application
       );
     } catch (requestError) {
+      retry();
       setError(
         getErrorMessage(requestError)
       );
@@ -159,7 +153,8 @@ export default function LeaveApplicationDialog({
       onClose={() => !saving && onClose()}
       aria-labelledby="leave-application-title"
     >
-      <Box component="form" onSubmit={submit}>
+      <Box component="form" onSubmit={submit}
+        sx={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         <DialogTitle id="leave-application-title">
           Apply for Leave
         </DialogTitle>
@@ -194,90 +189,33 @@ export default function LeaveApplicationDialog({
               </MenuItem>
             </TextField>
 
-            <Stack
-              direction={{
-                xs: 'column',
-                sm: 'row',
-              }}
-              spacing={2}
-            >
-              <TextField
-                type="date"
-                label="From Date"
-                value={fromDate}
-                required
-                fullWidth
-                disabled={saving}
-                onChange={(event) =>
-                  changeFromDate(
-                    event.target.value
-                  )
-                }
-                slotProps={{
-                  inputLabel: {
-                    shrink: true,
-                  },
-                }}
-              />
+            <LeaveDates key={leaveType} half={half} start={fromDate} end={toDate}
+              disabled={saving} onChoose={choose} version={version} retry={retry} />
 
-              <TextField
-                type="date"
-                label="To Date"
-                value={toDate}
-                required
-                fullWidth
-                disabled={
-                  saving ||
-                  leaveType === 'HALF_DAY'
-                }
-                onChange={(event) =>
-                  setToDate(event.target.value)
-                }
-                slotProps={{
-                  inputLabel: {
-                    shrink: true,
-                  },
-                  htmlInput: {
-                    min: fromDate,
-                  },
-                }}
-              />
-            </Stack>
-
-            <Box
-              sx={{
-                p: 2,
-                border: 1,
-                borderColor: 'divider',
-                borderRadius: 2,
-                bgcolor: 'background.default',
-              }}
-            >
-              <Typography
-                variant="body2"
-                color="text.secondary"
-              >
-                Requested Calendar Duration
-              </Typography>
-
-              <Typography
-                variant="h5"
-                fontWeight={700}
-                color="primary.main"
-              >
-                {leaveType === 'HALF_DAY'
-                  ? '0.5 Day'
-                  : `${calendarDays} Day(s)`}
-              </Typography>
-
-              <Typography
-                variant="caption"
-                color="text.secondary"
-              >
-                Actual leave days are calculated by
-                the backend using batch schedules
-                and holidays.
-              </Typography>
+            <Box role="status" aria-live="polite" sx={{ p: 2, border: 1, borderColor: 'divider',
+              borderRadius: 2, bgcolor: 'background.default' }}>
+              <Typography variant="subtitle2">Leave Duration</Typography>
+              {preview?.failed ? (
+                <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>
+                  Unable to check the selected dates.
+                </Alert>
+              ) : summary?.issue ? (
+                <Typography variant="body2" color={fromDate ? 'error.main' : 'text.secondary'}>
+                  {summary.date && dayjs(summary.date).format('D MMM YYYY') + ' · '}{summary.issue}
+                </Typography>
+              ) : ready ? (
+                <>
+                  <Typography variant="h6" color="primary.main">
+                    {half ? 'Half a day' : summary.days === 1 ? '1 working day' : summary.days + ' working days'}
+                  </Typography>
+                  {summary.skipped.length > 0 && (
+                    <Typography variant="body2" color="text.secondary">
+                      Excluded dates · {summary.skipped.slice(0, 5).map(([d]) => dayjs(d).format('D MMM')).join(', ')}
+                      {summary.skipped.length > 5 && ' and ' + (summary.skipped.length - 5) + ' more'}
+                    </Typography>
+                  )}
+                </>
+              ) : <Typography variant="body2">Checking dates…</Typography>}
             </Box>
 
             <TextField
@@ -321,28 +259,9 @@ export default function LeaveApplicationDialog({
               </Typography>
             </Box>
 
-            {leaveType === 'HALF_DAY' && (
-              <Alert severity="info">
-                Half-day leave applies to one
-                scheduled working day.
-              </Alert>
-            )}
-
-            {fromDate && fromDate < today && (
-              <Alert severity="warning">
-                Past-date leave is subject to
-                the academy's leave policy.
-              </Alert>
-            )}
-
-            <Alert severity="info">
-              Your application will remain pending
-              until reviewed by an authorized
-              administrator or trainer.
-              Approved leave will automatically
-              update the applicable attendance
-              records.
-            </Alert>
+            <Typography variant="body2" color="text.secondary">
+              Your trainer or administrator will review your request. Approved leave updates your attendance.
+            </Typography>
           </Stack>
         </DialogContent>
 
@@ -358,7 +277,7 @@ export default function LeaveApplicationDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving}
+            disabled={saving || !ready}
             startIcon={
               saving
                 ? (
