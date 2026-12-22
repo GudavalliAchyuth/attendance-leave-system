@@ -29,6 +29,7 @@ const REPORT_LABELS = {
 };
 
 export default function ReportExport({
+  coverage,
   selection,
   disabled = false,
 }) {
@@ -194,11 +195,9 @@ export default function ReportExport({
                 variant="body2"
                 color="text.secondary"
               >
-                Period:
-                {' '}
-                {filters?.fromDate}
-                {' to '}
-                {filters?.toDate}
+                {coverage
+                  ? 'Assigned dates · ' + coverage
+                  : 'Period · ' + filters?.fromDate + ' to ' + filters?.toDate}
               </Typography>
             </Stack>
           )}

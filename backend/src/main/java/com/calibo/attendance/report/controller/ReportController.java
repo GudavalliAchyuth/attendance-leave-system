@@ -69,6 +69,13 @@ public class ReportController {
                         size));
     }
 
+    @GetMapping("/monthly/batches")
+    @PreAuthorize("hasRole('TRAINER')")
+    public ApiResponse<java.util.List<MonthlyReportService.BatchOption>> trainerBatches(
+            @RequestParam @DateTimeFormat(pattern = "uuuu-MM") YearMonth month) {
+        return ApiResponse.success("Assigned batches", monthlyReportService.trainerBatches(month));
+    }
+
     @GetMapping("/monthly")
     @PreAuthorize("hasAnyRole('ADMIN','TRAINER')")
     public ApiResponse<MonthlyReportResponse> getMonthlyReport(

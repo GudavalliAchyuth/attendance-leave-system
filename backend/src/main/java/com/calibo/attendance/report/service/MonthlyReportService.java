@@ -20,6 +20,8 @@ import com.calibo.attendance.settings.service.SystemSettingsReader;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.calibo.attendance.report.dto.ReportPeriod;
+import com.calibo.attendance.common.exception.ForbiddenException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -64,6 +66,27 @@ public class MonthlyReportService {
         this.clock = clock;
     }
 
+    public record BatchOption(Long id, String batchCode, String batchName) {}
+
+    public List<BatchOption> trainerBatches(YearMonth month) {
+        var end = reportEnd(month);
+        return batchReportService.assignedMonths(month.atDay(1), end).stream()
+                .map(row -> new BatchOption(row.batch().getId(), row.batch().getBatchCode(),
+                        row.batch().getBatchName())).toList();
+    }
+
+    private LocalDate reportEnd(YearMonth month) {
+        var today = settingsReader.today();
+        if (month == null || month.getYear() < 1 || month.isAfter(YearMonth.from(today))) {
+            throw new BadRequestException("Select a current or previous month");
+        }
+        return month.equals(YearMonth.from(today)) ? today : month.atEndOfMonth();
+    }
+
+    record MonthlyData(YearMonth month, String name, int learners, int batches,
+                       AttendanceSummaryResponse summary, List<LearnerReportRow> rows,
+                       List<ReportPeriod> periods) {}
+
     public MonthlyReportResponse getMonthlyReport(
             YearMonth requestedMonth,
             Long batchId,
@@ -72,35 +95,31 @@ public class MonthlyReportService {
 
         reportSupportService.validatePagination(page, size);
 
-        LocalDate today = settingsReader.today();
+        var data = monthlyData(requestedMonth, batchId);
+        return new MonthlyReportResponse(data.month(), batchId, data.name(),
+                data.learners(), data.batches(), data.summary(),
+                reportSupportService.paginate(data.rows(), page, size), clock.instant(), data.periods());
+    }
 
-        YearMonth currentMonth = YearMonth.from(today);
-
-        YearMonth month = requestedMonth == null
-                ? currentMonth
-                : requestedMonth;
-
-        if (month.isAfter(currentMonth)) {
-
-            throw new BadRequestException(
-                    "Monthly reports cannot include future months");
-        }
-
+    // The export path uses this same checked snapshot once, before any paging.
+    MonthlyData monthlyData(YearMonth requestedMonth, Long batchId) {
+        YearMonth month = requestedMonth == null ? YearMonth.from(settingsReader.today()) : requestedMonth;
         LocalDate fromDate = month.atDay(1);
-
-        LocalDate toDate = month.equals(currentMonth)
-                ? today
-                : month.atEndOfMonth();
-
-        reportSupportService.validatePeriod(
-                fromDate, toDate);
-
+        LocalDate toDate = reportEnd(month);
+        reportSupportService.validatePeriod(fromDate, toDate);
         List<Batch> batches;
-
         String batchName = null;
+        List<ReportPeriod> periods = List.of();
 
-        if (batchId != null) {
-
+        if (batchId != null && authorizationService.getCurrentUser().isTrainer()) {
+            var scope = batchReportService.assignedMonths(fromDate, toDate).stream()
+                    .filter(item -> batchId.equals(item.batch().getId()))
+                    .findFirst().orElseThrow(() ->
+                            new ForbiddenException("No assignment for this batch in the selected month"));
+            batches = List.of(scope.batch());
+            batchName = scope.batch().getBatchName();
+            periods = scope.periods();
+        } else if (batchId != null) {
             Batch batch =
                     reportSupportService.requireBatchAccess(
                             batchId,
@@ -143,10 +162,9 @@ public class MonthlyReportService {
         for (Batch batch : batches) {
 
             var data =
-                    batchReportService.calculateBatchData(
-                            batch,
-                            fromDate,
-                            toDate);
+                    periods.isEmpty()
+                            ? batchReportService.calculateBatchData(batch, fromDate, toDate)
+                            : batchReportService.calculatePeriods(batch, periods);
 
             rows.addAll(data.rows());
 
@@ -165,21 +183,10 @@ public class MonthlyReportService {
                         .thenComparing(
                                 row -> row.learner().id()));
 
-        AttendanceSummaryResponse combinedSummary =
-                dashboardSummaryService.combine(
-                        fromDate,
-                        toDate,
-                        summaries);
-
-        return new MonthlyReportResponse(
-                month,
-                batchId,
-                batchName,
-                uniqueLearnerIds.size(),
-                batches.size(),
-                combinedSummary,
-                reportSupportService.paginate(
-                        rows, page, size),
-                clock.instant());
+        var combinedSummary = periods.isEmpty()
+                ? dashboardSummaryService.combine(fromDate, toDate, summaries)
+                : summaries.getFirst();
+        return new MonthlyData(month, batchName, uniqueLearnerIds.size(), batches.size(),
+                combinedSummary, List.copyOf(rows), periods);
     }
 }
