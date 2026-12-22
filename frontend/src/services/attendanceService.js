@@ -116,6 +116,10 @@ export const attendanceService = {
     return unwrapResponse(response);
   },
 
+  async getAcademyHistory(params, config = {}) {
+    return unwrapResponse(await apiClient.get('/attendance/history', { ...config, params }));
+  },
+
   async getBatchHistory(
     batchId,
     params = {},

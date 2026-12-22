@@ -47,6 +47,8 @@ export default function DailyAttendanceTable({
 }) {
   const [keyword, setKeyword] = useState('');
 
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
   function canMark(record) {
     const leaveFraction = Number(
       record.leaveFraction ?? 0
@@ -77,12 +79,14 @@ export default function DailyAttendanceTable({
     );
   }
 
+  const search = keyword.trim().toLowerCase();
   const filteredRecords = records.filter((record) =>
+    (statusFilter === 'ALL' || record.status === statusFilter) &&
     `${record.learner?.fullName ?? ''} ${
       record.learner?.learnerCode ?? ''
     }`
       .toLowerCase()
-      .includes(keyword.trim().toLowerCase())
+      .includes(search)
   );
 
   const eligibleRecords = records.filter(canMark);
@@ -93,6 +97,12 @@ export default function DailyAttendanceTable({
         drafts[record.learner.id]?.status
       )
   ).length;
+
+  const visibleEligible = filteredRecords.filter(canMark);
+  const visibleSelected = visibleEligible.filter((row) =>
+    STATUSES.includes(drafts[row.learner.id]?.status)
+  ).length;
+  const hiddenSelected = selectedCount - visibleSelected;
 
   function updateDraft(learnerId, field, value) {
     onDraftsChange((previous) => ({
@@ -108,7 +118,7 @@ export default function DailyAttendanceTable({
     onDraftsChange((previous) => {
       const next = { ...previous };
 
-      eligibleRecords.forEach((record) => {
+      visibleEligible.forEach((record) => {
         const id = record.learner.id;
 
         if (!STATUSES.includes(next[id]?.status)) {
@@ -143,18 +153,28 @@ export default function DailyAttendanceTable({
               }
             />
 
+            <TextField select label="Recorded status" value={statusFilter}
+              sx={{ minWidth: 170 }} onChange={(event) => setStatusFilter(event.target.value)}>
+              <MenuItem value="ALL">All statuses</MenuItem>
+              {[...STATUSES, 'ON_LEAVE', 'PENDING'].map((item) => (
+                <MenuItem key={item} value={item}>{item.replaceAll('_', ' ')}</MenuItem>
+              ))}
+            </TextField>
+            <Button onClick={() => { setKeyword(''); setStatusFilter('ALL'); }}
+              disabled={!keyword && statusFilter === 'ALL'}>Reset filters</Button>
+          </Stack>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
             <Button
               variant="outlined"
               startIcon={<CheckCircleOutlined />}
               disabled={
                 saving ||
-                eligibleRecords.length === 0 ||
-                selectedCount === eligibleRecords.length
+                visibleSelected === visibleEligible.length
               }
               onClick={markAllPresent}
-              sx={{ whiteSpace: 'nowrap' }}
+              sx={{ whiteSpace: 'normal' }}
             >
-              Mark Unselected Present
+              Mark visible unselected as present
             </Button>
 
             <Button
@@ -163,10 +183,16 @@ export default function DailyAttendanceTable({
               }
               onClick={() => onDraftsChange({})}
             >
-              Clear
+              Clear all drafts
             </Button>
           </Stack>
 
+          {hiddenSelected > 0 && (
+            <Alert severity="warning">
+              {hiddenSelected} selected outside this view. Saving includes all {selectedCount} selected learners.
+              Reset filters to review everyone.
+            </Alert>
+          )}
           <Alert severity="info">
             {selectedCount} of {eligibleRecords.length}
             {' '}eligible unrecorded learners selected.

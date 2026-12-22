@@ -45,6 +45,7 @@ import AttendanceCorrectionDialog
 import attendanceService
   from '@/services/attendanceService';
 
+import { accountService } from '@/services/accountService';
 import batchService from '@/services/batchService';
 
 import apiClient, {
@@ -91,6 +92,78 @@ async function loadAvailableBatches(role, signal) {
       return batches;
     }
   }
+}
+
+function LearnerHistoryLookup() {
+  const label = (item) => (item.user?.fullName ?? 'Learner') + ' · ' + item.learnerCode;
+  const [query, setQuery] = useState('');
+  const [learner, setLearner] = useState(null);
+  const [matches, setMatches] = useState([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const keyword = query.trim();
+    if (!keyword || learner) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await accountService.getAccounts(
+          'LEARNER', { keyword, page: 0, size: 20 }, { signal }
+        );
+        if (!signal.aborted) setMatches(result.content ?? []);
+      } catch (reason) {
+        if (!signal.aborted) setError(getErrorMessage(reason));
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }, 300);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, learner]);
+
+  return (
+    <Stack spacing={2}>
+      <Card>
+        <CardContent>
+          <Autocomplete
+            value={learner}
+            inputValue={learner ? label(learner) : query}
+            options={learner ? [learner] : matches}
+            loading={loading}
+            filterOptions={(items) => items}
+            getOptionKey={(item) => item.id}
+            getOptionLabel={label}
+            noOptionsText={query.trim() ? 'No learners found' : 'Type a name or learner code'}
+            clearOnBlur={false}
+            onChange={(_, next) => {
+              setLearner(next);
+              setQuery('');
+              setMatches([]);
+              setLoading(false);
+              setError('');
+            }}
+            onInputChange={(_, value, reason) => {
+              if (reason !== 'input') return;
+              setLearner(null);
+              setQuery(value);
+              setMatches([]);
+              setLoading(Boolean(value.trim()));
+              setError('');
+            }}
+            renderInput={(props) => (
+              <TextField {...props} label="Find a learner" error={Boolean(error)}
+                helperText={error || 'Search by name or unique learner code. Narrow your search if more than 20 learners match.'} />
+            )}
+          />
+        </CardContent>
+      </Card>
+      {learner && <AttendanceHistory key={learner.id} mode="learner" learnerId={learner.id} />}
+    </Stack>
+  );
 }
 
 export default function AttendanceManagementPage() {
@@ -451,8 +524,8 @@ export default function AttendanceManagementPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Attendance Management"
-        description="View daily attendance, mark learners and correct existing records."
-        actions={
+        description="Mark daily attendance or search past records."
+        actions={activeTab === 0 && (
           <Button
             variant="outlined"
             startIcon={<RefreshOutlined />}
@@ -465,23 +538,42 @@ export default function AttendanceManagementPage() {
           >
             Refresh
           </Button>
-        }
+        )}
       />
 
-      {batchError && (
+      {activeTab < 2 && batchError && (
         <Alert severity="error">
           {batchError}
         </Alert>
       )}
 
       <Card>
+        <Tabs
+          value={activeTab}
+          onChange={handleTabChange}
+          variant="scrollable"
+          scrollButtons="auto"
+          aria-label="Attendance management sections"
+        >
+          <Tab label="Daily Attendance" />
+          <Tab label="Batch history" />
+          {role === 'ADMIN' && <Tab label="By learner" />}
+          {role === 'ADMIN' && <Tab label="All batches" />}
+        </Tabs>
+      </Card>
+
+      {role === 'ADMIN' && activeTab === 2 && <LearnerHistoryLookup />}
+      {role === 'ADMIN' && activeTab === 3 && <AttendanceHistory mode="academy" />}
+
+      {activeTab < 2 && (
+        <Card>
         <CardContent>
           <Stack
             useFlexGap
             spacing={2}
             sx={{
               display: 'grid',
-              gridTemplateColumns: {
+              gridTemplateColumns: activeTab === 1 ? 'minmax(0, 1fr)' : {
                 xs: 'minmax(0, 1fr)',
                 sm: 'minmax(0, 1fr) auto',
                 lg: 'minmax(0, 1fr) minmax(200px, 240px) auto',
@@ -517,7 +609,7 @@ export default function AttendanceManagementPage() {
               )}
             />
 
-            <TextField
+            {activeTab === 0 && <TextField
               type="date"
               label="Attendance Date"
               value={date}
@@ -536,32 +628,20 @@ export default function AttendanceManagementPage() {
               sx={{
                 minWidth: 0,
               }}
-            />
+            />}
 
-            <Button
+            {activeTab === 0 && <Button
               variant="outlined"
               sx={{ minHeight: 56 }}
               disabled={saving || date === today}
               onClick={() => changeDate(today)}
             >
               Today
-            </Button>
+            </Button>}
           </Stack>
         </CardContent>
       </Card>
-
-      <Card>
-        <Tabs
-          value={activeTab}
-          onChange={handleTabChange}
-          variant="scrollable"
-          scrollButtons="auto"
-          aria-label="Attendance management sections"
-        >
-          <Tab label="Daily Attendance" />
-          <Tab label="Attendance History" />
-        </Tabs>
-      </Card>
+      )}
 
       {activeTab === 1 && batchId && (
         <AttendanceHistory
@@ -571,7 +651,7 @@ export default function AttendanceManagementPage() {
         />
       )}
 
-      {!batchId && (
+      {activeTab < 2 && !batchId && (
         <Alert severity="info">
           Select a batch to manage attendance.
         </Alert>

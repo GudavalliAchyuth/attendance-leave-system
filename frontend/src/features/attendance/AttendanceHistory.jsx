@@ -48,11 +48,14 @@ export default function AttendanceHistory({
 
   const [toDate, setToDate] = useState(today);
   const [status, setStatus] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [period, setPeriod] = useState('month');
+  const searchable = mode === 'batch' || mode === 'academy';
 
   const [filters, setFilters] = useState({
     fromDate: monthStart,
     toDate: today,
-    status: '',
+    status: '', keyword: '',
   });
 
   const [records, setRecords] = useState([]);
@@ -70,6 +73,7 @@ export default function AttendanceHistory({
   const [reloadKey, setReloadKey] = useState(0);
 
   const available =
+    mode === 'academy' ||
     mode === 'own' ||
     (mode === 'batch' && Boolean(batchId)) ||
     (mode === 'learner' && Boolean(learnerId));
@@ -94,12 +98,8 @@ export default function AttendanceHistory({
         size,
       };
 
-      if (
-        mode === 'batch' &&
-        filters.status
-      ) {
-        params.status = filters.status;
-      }
+      if (filters.status) params.status = filters.status;
+      if (filters.keyword) params.keyword = filters.keyword;
 
       const config = {
         signal: controller.signal,
@@ -108,7 +108,9 @@ export default function AttendanceHistory({
       try {
         let result;
 
-        if (mode === 'batch') {
+        if (mode === 'academy') {
+          result = await attendanceService.getAcademyHistory(params, config);
+        } else if (mode === 'batch') {
           result =
             await attendanceService.getBatchHistory(
               batchId,
@@ -174,7 +176,7 @@ export default function AttendanceHistory({
       setSummary(null);
       setSummaryError('');
 
-      if (!available) {
+      if (!available || mode === 'academy') {
         setSummaryLoading(false);
         return;
       }
@@ -242,6 +244,39 @@ export default function AttendanceHistory({
     reloadKey,
   ]);
 
+  function chooseMonth(month) {
+    if (!month) {
+      setFromDate('');
+      setToDate('');
+      return;
+    }
+    const first = month + '-01';
+    const last = dayjs(first).endOf('month').format('YYYY-MM-DD');
+    setFromDate(first);
+    setToDate(last > today ? today : last);
+  }
+
+  function changePeriod(next) {
+    setValidationError('');
+    setPeriod(next);
+    if (next === 'month') chooseMonth((fromDate || today).slice(0, 7));
+    if (next === 'day') {
+      setFromDate(fromDate || today);
+      setToDate(fromDate || today);
+    }
+  }
+
+  function resetFilters() {
+    setKeyword('');
+    setStatus('');
+    setPeriod('month');
+    setFromDate(monthStart);
+    setToDate(today);
+    setValidationError('');
+    setPage(0);
+    setFilters({ fromDate: monthStart, toDate: today, status: '', keyword: '' });
+  }
+
   function applyFilters(event) {
     event.preventDefault();
     setValidationError('');
@@ -285,6 +320,7 @@ export default function AttendanceHistory({
       fromDate,
       toDate,
       status,
+      keyword: searchable ? keyword.trim() : '',
     });
   }
 
@@ -316,51 +352,41 @@ export default function AttendanceHistory({
               </Alert>
             )}
 
-            <Stack className="filter-controls" direction="row" useFlexGap spacing={2}>
-              <TextField
-                type="date"
-                label="From Date"
-                value={fromDate}
-                required
-                fullWidth
-                onChange={(event) =>
-                  setFromDate(event.target.value)
-                }
-                slotProps={{
-                  inputLabel: { shrink: true },
-                  htmlInput: { max: today },
-                }}
-              />
-
-              <TextField
-                type="date"
-                label="To Date"
-                value={toDate}
-                required
-                fullWidth
-                onChange={(event) =>
-                  setToDate(event.target.value)
-                }
-                slotProps={{
-                  inputLabel: { shrink: true },
-                  htmlInput: {
-                    min: fromDate,
-                    max: today,
-                  },
-                }}
-              />
-
-              {mode === 'batch' && (
-                <TextField
-                  select
-                  fullWidth
-                  label="Attendance Status"
-                  value={status}
-                  onChange={(event) =>
-                    setStatus(event.target.value)
-                  }
-                >
-                  <MenuItem value="">
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField select fullWidth label="Period" value={period}
+                onChange={(event) => changePeriod(event.target.value)}>
+                <MenuItem value="day">Single day</MenuItem>
+                <MenuItem value="month">Month and year</MenuItem>
+                <MenuItem value="range">Date range</MenuItem>
+              </TextField>
+              {period === 'month' ? (
+                <TextField type="month" label="Month and year" fullWidth required
+                  value={fromDate.slice(0, 7)} onChange={(event) => chooseMonth(event.target.value)}
+                  slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today.slice(0, 7) } }} />
+              ) : (
+                <TextField type="date" label={period === 'day' ? 'Date' : 'From date'}
+                  fullWidth required value={fromDate}
+                  onChange={(event) => {
+                    setFromDate(event.target.value);
+                    if (period === 'day') setToDate(event.target.value);
+                  }}
+                  slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }} />
+              )}
+              {period === 'range' && (
+                <TextField type="date" label="To date" fullWidth required value={toDate}
+                  onChange={(event) => setToDate(event.target.value)}
+                  slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: fromDate, max: today } }} />
+              )}
+            </Stack>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              {searchable && (
+                <TextField fullWidth label="Learner name or code" value={keyword}
+                  slotProps={{ htmlInput: { maxLength: 100 } }}
+                  onChange={(event) => setKeyword(event.target.value)} />
+              )}
+              <TextField select fullWidth label="Attendance status" value={status || 'ALL'}
+                onChange={(event) => setStatus(event.target.value === 'ALL' ? '' : event.target.value)}>
+                  <MenuItem value="ALL">
                     All Statuses
                   </MenuItem>
 
@@ -378,16 +404,17 @@ export default function AttendanceHistory({
                       {item.replaceAll('_', ' ')}
                     </MenuItem>
                   ))}
-                </TextField>
-              )}
-
+              </TextField>
+            </Stack>
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <Button
                 type="submit"
                 variant="contained"
                 sx={{ whiteSpace: 'nowrap' }}
               >
-                Apply Filters
+                Apply filters
               </Button>
+              <Button type="button" onClick={resetFilters}>Reset filters</Button>
 
               <Button
                 variant="outlined"
@@ -410,23 +437,25 @@ export default function AttendanceHistory({
         </Alert>
       )}
 
-      <AttendanceSummary
-        summary={summary}
-        loading={summaryLoading}
-      />
+      {mode !== 'academy' && (
+        <AttendanceSummary summary={summary} loading={summaryLoading} />
+      )}
 
-      {filters.status && (
+      {mode !== 'academy' && (filters.status || filters.keyword) && (
         <Alert severity="info">
-          The status filter applies to the history
-          table. The summary covers the entire
-          selected date range.
+          Search and status narrow the records below. The summary covers the full selected period.
         </Alert>
       )}
 
       <Card>
         <CardContent>
           <Typography variant="h6">
-            Attendance Records
+            Attendance records {loading || error ? '' : '(' + total + ')'}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+            {filters.fromDate === filters.toDate ? filters.fromDate : filters.fromDate + ' to ' + filters.toDate}
+            {filters.status && ' · ' + filters.status.replaceAll('_', ' ')}
+            {filters.keyword && ' · ' + filters.keyword}
           </Typography>
         </CardContent>
 

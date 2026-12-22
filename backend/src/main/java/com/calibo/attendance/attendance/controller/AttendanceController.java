@@ -120,6 +120,8 @@ public class AttendanceController {
                             iso = DateTimeFormat.ISO.DATE)
                     LocalDate toDate,
 
+                    @RequestParam(required = false) AttendanceStatus status,
+
                     @RequestParam(defaultValue = "0")
                     int page,
 
@@ -133,6 +135,7 @@ public class AttendanceController {
                                 learnerId,
                                 fromDate,
                                 toDate,
+                                status,
                                 page,
                                 size)));
     }
@@ -152,6 +155,8 @@ public class AttendanceController {
                             iso = DateTimeFormat.ISO.DATE)
                     LocalDate toDate,
 
+                    @RequestParam(required = false) AttendanceStatus status,
+
                     @RequestParam(defaultValue = "0")
                     int page,
 
@@ -164,8 +169,22 @@ public class AttendanceController {
                         attendanceService.getOwnHistory(
                                 fromDate,
                                 toDate,
+                                status,
                                 page,
                                 size)));
+    }
+
+    @GetMapping("/history")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<PageResponse<AttendanceResponse>> getAcademyHistory(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
+            @RequestParam(required = false) AttendanceStatus status,
+            @RequestParam(defaultValue = "") String keyword,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success("Academy attendance history retrieved", PageResponse.from(
+                attendanceService.getAcademyHistory(fromDate, toDate, status, keyword, page, size)));
     }
 
     @GetMapping("/batches/{batchId}/history")
@@ -187,6 +206,8 @@ public class AttendanceController {
                     @RequestParam(required = false)
                     AttendanceStatus status,
 
+                    @RequestParam(required = false) String keyword,
+
                     @RequestParam(defaultValue = "0")
                     int page,
 
@@ -201,6 +222,7 @@ public class AttendanceController {
                                 fromDate,
                                 toDate,
                                 status,
+                                keyword,
                                 page,
                                 size)));
     }
