@@ -22,6 +22,8 @@ public interface PasswordResetTokenRepository
             String tokenHash
     );
 
+    boolean existsByUser_IdAndCreatedAtAfter(Long userId, Instant cutoff);
+
     boolean existsByTokenHash(String tokenHash);
 
     long countByUser_IdAndUsedAtIsNullAndExpiresAtAfter(
