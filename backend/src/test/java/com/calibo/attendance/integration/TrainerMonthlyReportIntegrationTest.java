@@ -238,4 +238,55 @@ class TrainerMonthlyReportIntegrationTest {
         assertEquals(2, report.totalLearners());
         assertEquals(1, report.summary().absentDays());
     }
+
+    @Autowired private com.calibo.attendance.report.service.TrainerLearnerReportService details;
+
+    @Test
+    void individualReportMatchesMonthlyTotalsAndExcludesGap() {
+        var item = details.read(month, batch.getId(), visible.getId());
+        var row = reports.getMonthlyReport(month, batch.getId(), 0, 10).learners().content().getFirst();
+        assertEquals(row.attendancePercentage(), item.percentage());
+        assertEquals(row.workingDays(), item.workingDays());
+        assertEquals(item.workingDays(), item.days().size());
+        assertEquals(2, item.days().stream().filter(d -> d.status().equals("PRESENT")).count());
+        assertTrue(item.days().stream().noneMatch(d -> d.status().equals("ABSENT")));
+        assertEquals(2, item.periods().size());
+    }
+
+    @Test
+    void individualReportDeniesGapOnlyLearnerAndWrongTrainer() {
+        assertThrows(ForbiddenException.class, () -> details.read(month, batch.getId(), excluded.getId()));
+        assertThrows(ForbiddenException.class, () -> details.export(month, batch.getId(),
+                excluded.getId(), ReportExportFormat.CSV));
+        assertThrows(ForbiddenException.class, () -> details.read(month.minusMonths(1), batch.getId(), visible.getId()));
+        var other = createUser(Role.TRAINER);
+        persist(new Trainer(other, "TR" + other.getId(), "Java", month.atDay(1)));
+        authenticate(other);
+        assertThrows(ForbiddenException.class, () -> details.read(month, batch.getId(), visible.getId()));
+        assertThrows(ForbiddenException.class, () -> details.export(month, batch.getId(),
+                visible.getId(), ReportExportFormat.EXCEL));
+    }
+
+    @Test
+    void individualReportClipsLeaveAndOmitsPrivateInformation() throws Exception {
+        persist(new com.calibo.attendance.leave.entity.LeaveApplication(visible,
+                com.calibo.attendance.common.enums.LeaveType.FULL_DAY, first.minusDays(1),
+                last.plusDays(1), "Confidential reason", null));
+        var item = details.read(month, batch.getId(), visible.getId());
+        assertEquals(item.periods(), item.history().stream().map(entry -> entry.period()).toList());
+        var csv = new String(details.export(month, batch.getId(), visible.getId(),
+                ReportExportFormat.CSV), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.contains(visible.getLearnerCode()));
+        assertTrue(csv.contains("PENDING"));
+        assertFalse(csv.contains("Confidential reason"));
+        assertFalse(csv.contains(first.minusDays(1).toString()));
+        assertFalse(csv.contains(last.plusDays(1).toString()));
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(
+                details.export(month, batch.getId(), visible.getId(), ReportExportFormat.EXCEL)))) {
+            var sheet = book.getSheetAt(0);
+            assertEquals(1 + item.periods().size() + item.days().size() + item.history().size(),
+                    sheet.getLastRowNum());
+            assertEquals("Leave", sheet.getRow(sheet.getLastRowNum()).getCell(5).getStringCellValue());
+        }
+    }
 }

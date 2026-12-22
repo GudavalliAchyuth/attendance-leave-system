@@ -723,6 +723,7 @@ export default function ReportsPage() {
 
               <LearnerReportTable
                 title="Monthly Learner Statistics"
+                trainerMonth={role === 'TRAINER' ? selection.filters.fromDate.slice(0, 7) : null}
                 data={report.learners}
                 {...paginationProps}
               />

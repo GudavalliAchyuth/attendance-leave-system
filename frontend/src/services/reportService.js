@@ -106,11 +106,21 @@ export const reportService = {
     return unwrapResponse(response);
   },
 
-  async exportReport(payload, config = {}) {
+  async trainerDetail(params, signal) {
+    return unwrapResponse(await apiClient.get('/reports/trainer/learner', { params, signal }));
+  },
+
+  async exportTrainerDetail(params, format, signal) {
+    return reportService.exportReport({
+      format, reportType: 'INDIVIDUAL', filters: { fromDate: params.month + '-01' },
+    }, { params: { ...params, format }, signal }, '/reports/trainer/learner/export');
+  },
+
+  async exportReport(payload, config = {}, path = '/reports/export') {
     try {
       const response = await apiClient.post(
-        '/reports/export',
-        payload,
+        path,
+        path === '/reports/export' ? payload : null,
         {
           ...config,
           responseType: 'blob',

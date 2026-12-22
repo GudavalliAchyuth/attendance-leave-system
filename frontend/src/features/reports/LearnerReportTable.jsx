@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import TrainerLearnerDialog from './TrainerLearnerDialog';
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
@@ -66,6 +69,7 @@ function AttendancePercentage({ value }) {
 
 export default function LearnerReportTable({
   data,
+  trainerMonth,
   page = 0,
   pageSize = 20,
   loading = false,
@@ -75,6 +79,7 @@ export default function LearnerReportTable({
   paginated = true,
   title = 'Learner Attendance Statistics',
 }) {
+  const [target, setTarget] = useState(null);
   const records = Array.isArray(data)
     ? data
     : data?.content ?? [];
@@ -115,6 +120,9 @@ export default function LearnerReportTable({
         </Stack>
       </CardContent>
 
+      {target && target.month === trainerMonth && (
+        <TrainerLearnerDialog target={target} onClose={() => setTarget(null)} />
+      )}
       {loading && <LinearProgress />}
 
       <TableContainer
@@ -230,6 +238,15 @@ export default function LearnerReportTable({
                         {record.learner?.fullName ||
                           '—'}
                       </Typography>
+                      {trainerMonth && (
+                        <Button size="small" disabled={loading}
+                          aria-label={'View report for ' + record.learner.learnerCode}
+                          onClick={() => setTarget({
+                            month: trainerMonth, learnerId: record.learner.id, batchId: record.batch.id,
+                          })}>
+                          View report
+                        </Button>
+                      )}
                     </TableCell>
                   </>
                 )}
