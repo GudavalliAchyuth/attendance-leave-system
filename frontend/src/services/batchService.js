@@ -15,9 +15,10 @@ export const batchService = {
     return unwrapResponse(response);
   },
 
-  async getBatch(batchId) {
+  async getBatch(batchId, config = {}) {
     const response = await apiClient.get(
-      `/batches/${batchId}`
+      `/batches/${batchId}`,
+      config
     );
 
     return unwrapResponse(response);
