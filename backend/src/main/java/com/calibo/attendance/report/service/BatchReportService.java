@@ -11,7 +11,7 @@ import com.calibo.attendance.batch.entity.Batch;
 import com.calibo.attendance.batch.mapper.BatchMapper;
 
 import com.calibo.attendance.learner.entity.Learner;
-
+import java.math.BigDecimal;
 import com.calibo.attendance.report.dto.BatchReportResponse;
 import com.calibo.attendance.report.dto.LearnerReportRow;
 
@@ -123,12 +123,23 @@ public class BatchReportService {
                 completedLearners,
                 pendingLearners,
                 data.summary(),
+                data.averageLearnerAttendance(),
                 trainers,
                 reportSupportService.paginate(
                         data.rows(), page, size),
                 clock.instant());
     }
+    BatchReportData exportBatchData(
+        Long batchId,
+        LocalDate fromDate,
+        LocalDate toDate) {
 
+    Batch batch = reportSupportService.requireBatchAccess(
+            batchId, fromDate, toDate);
+
+    return calculateBatchData(
+            batch, fromDate, toDate);
+}
     BatchReportData calculateBatchData(
             Batch batch,
             LocalDate fromDate,
@@ -210,11 +221,15 @@ public class BatchReportService {
 
         return new BatchReportData(
                 List.copyOf(rows),
-                combinedSummary);
+                combinedSummary,
+                dashboardSummaryService.averageLearnerAttendance(
+                summaries));
     }
 
     record BatchReportData(
             List<LearnerReportRow> rows,
-            AttendanceSummaryResponse summary) {
+            AttendanceSummaryResponse summary,
+            BigDecimal averageLearnerAttendance)
+             {
     }
 }

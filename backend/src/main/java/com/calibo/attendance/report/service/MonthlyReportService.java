@@ -16,7 +16,9 @@ import com.calibo.attendance.report.dto.LearnerReportRow;
 import com.calibo.attendance.report.dto.MonthlyReportResponse;
 
 import com.calibo.attendance.settings.service.SystemSettingsReader;
-
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,9 +85,16 @@ public class MonthlyReportService {
         return month.equals(YearMonth.from(today)) ? today : month.atEndOfMonth();
     }
 
-    record MonthlyData(YearMonth month, String name, int learners, int batches,
-                       AttendanceSummaryResponse summary, List<LearnerReportRow> rows,
-                       List<ReportPeriod> periods) {}
+    record MonthlyData(
+        YearMonth month,
+        String name,
+        int learners,
+        int batches,
+        AttendanceSummaryResponse summary,
+        List<LearnerReportRow> rows,
+        List<ReportPeriod> periods,
+        BigDecimal averageLearnerAttendance) {
+}
 
     public MonthlyReportResponse getMonthlyReport(
             YearMonth requestedMonth,
@@ -96,9 +105,18 @@ public class MonthlyReportService {
         reportSupportService.validatePagination(page, size);
 
         var data = monthlyData(requestedMonth, batchId);
-        return new MonthlyReportResponse(data.month(), batchId, data.name(),
-                data.learners(), data.batches(), data.summary(),
-                reportSupportService.paginate(data.rows(), page, size), clock.instant(), data.periods());
+        return new MonthlyReportResponse(
+        data.month(),
+        batchId,
+        data.name(),
+        data.learners(),
+        data.batches(),
+        data.summary(),
+        reportSupportService.paginate(
+                data.rows(), page, size),
+        clock.instant(),
+        data.periods(),
+        data.averageLearnerAttendance());
     }
 
     // The export path uses this same checked snapshot once, before any paging.
@@ -186,7 +204,48 @@ public class MonthlyReportService {
         var combinedSummary = periods.isEmpty()
                 ? dashboardSummaryService.combine(fromDate, toDate, summaries)
                 : summaries.getFirst();
-        return new MonthlyData(month, batchName, uniqueLearnerIds.size(), batches.size(),
-                combinedSummary, List.copyOf(rows), periods);
+        return new MonthlyData(
+        month,
+        batchName,
+        uniqueLearnerIds.size(),
+        batches.size(),
+        combinedSummary,
+        List.copyOf(rows),
+        periods,
+        calculateUniqueLearnerAverage(rows));
     }
+    private BigDecimal calculateUniqueLearnerAverage(
+        List<LearnerReportRow> rows) {
+
+    Map<Long, BigDecimal> attended = new HashMap<>();
+    Map<Long, BigDecimal> eligible = new HashMap<>();
+
+    for (LearnerReportRow row : rows) {
+
+        Long learnerId = row.learner().id();
+
+        attended.merge(
+                learnerId,
+                row.attendedDays(),
+                BigDecimal::add);
+
+        eligible.merge(
+                learnerId,
+                row.eligibleAttendanceDays(),
+                BigDecimal::add);
+    }
+
+    List<BigDecimal> percentages = new ArrayList<>();
+
+    for (Long learnerId : eligible.keySet()) {
+
+        percentages.add(
+                dashboardSummaryService.calculatePercentage(
+                        attended.get(learnerId),
+                        eligible.get(learnerId)));
+    }
+
+    return dashboardSummaryService.averagePercentages(
+            percentages);
+}
 }

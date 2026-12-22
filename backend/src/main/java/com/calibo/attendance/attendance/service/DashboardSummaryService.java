@@ -98,4 +98,27 @@ public class DashboardSummaryService {
                 attendancePercentage,
                 pendingDays == 0);
     }
+    public BigDecimal averageLearnerAttendance(
+        Collection<AttendanceSummaryResponse> summaries) {
+
+    return averagePercentages(
+            summaries.stream()
+                    .map(AttendanceSummaryResponse::attendancePercentage)
+                    .toList());
+}
+
+public BigDecimal averagePercentages(
+        Collection<BigDecimal> percentages) {
+
+    return calculationService.calculateAverageAttendance(
+            percentages);
+}
+
+public BigDecimal calculatePercentage(
+        BigDecimal attendedDays,
+        BigDecimal eligibleDays) {
+
+    return calculationService.calculatePercentage(
+            attendedDays, eligibleDays);
+}
 }

@@ -195,6 +195,38 @@ public class AttendanceCalculationService {
                         RoundingMode.HALF_UP);
     }
 
+    public BigDecimal calculateAverageAttendance(
+        Collection<BigDecimal> percentages) {
+
+    BigDecimal total = BigDecimal.ZERO;
+    long count = 0;
+
+    for (BigDecimal percentage : percentages) {
+
+        if (percentage == null) {
+            continue;
+        }
+
+        if (percentage.signum() < 0
+                || percentage.compareTo(HUNDRED) > 0) {
+
+            throw new IllegalArgumentException(
+                    "Invalid attendance percentage");
+        }
+
+        total = total.add(percentage);
+        count++;
+    }
+
+    if (count == 0) {
+        return null;
+    }
+
+    return total.divide(
+            BigDecimal.valueOf(count),
+            2,
+            RoundingMode.HALF_UP);
+}
     private void validateLeaveFraction(
             BigDecimal leaveFraction) {
 

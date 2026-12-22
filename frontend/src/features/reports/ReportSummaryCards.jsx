@@ -36,7 +36,7 @@ import KpiCard from '@/components/common/KpiCard';
 
 function formatPercentage(value) {
   return value == null
-    ? '—'
+    ? 'N/A'
     : `${Number(value).toFixed(2)}%`;
 }
 
@@ -217,6 +217,9 @@ export default function ReportSummaryCards({
   loading = false,
 }) {
   const isDaily = reportType === 'DAILY';
+  const isAggregate =
+  reportType === 'BATCH' ||
+  reportType === 'MONTHLY';
 
   const summary =
     reportType === 'INDIVIDUAL'
@@ -224,8 +227,29 @@ export default function ReportSummaryCards({
       : report?.summary;
 
   const metrics = isDaily
-    ? buildDailyMetrics(report)
-    : buildSummaryMetrics(summary);
+  ? buildDailyMetrics(report)
+  : buildSummaryMetrics(summary);
+
+if (isAggregate) {
+  const attendanceMetric = metrics.find(
+    (metric) =>
+      metric.title === 'Attendance Percentage'
+  );
+
+  if (attendanceMetric) {
+    attendanceMetric.title =
+      'Weighted Attendance';
+  }
+
+  metrics.push({
+    title: 'Average Learner Attendance',
+    value: formatPercentage(
+      report?.averageLearnerAttendance
+    ),
+    icon: PercentOutlined,
+    color: '#7c3aed',
+  });
+}
 
   const chartData = isDaily
     ? buildDailyChart(report)
@@ -262,8 +286,11 @@ export default function ReportSummaryCards({
       {!isDaily &&
         reportType !== 'INDIVIDUAL' && (
           <Alert severity="info">
-            Day totals represent combined learner-days
-            across the selected reporting scope.
+            Day totals represent combined learner-days.
+            Weighted attendance uses total attended days
+            divided by total eligible days.
+            Average learner attendance gives equal weight
+            to each learner with countable attendance.
           </Alert>
         )}
 
