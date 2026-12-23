@@ -47,6 +47,19 @@ public class User {
     )
     private String passwordHash;
 
+    // Database-managed account security version.
+    @Generated(event = {
+            EventType.INSERT,
+            EventType.UPDATE
+    })
+    @Column(
+            name = "security_version",
+            nullable = false,
+            insertable = false,
+            updatable = false
+    )
+    private long securityVersion;
+
     @Column(
             name = "full_name",
             nullable = false,
@@ -75,45 +88,78 @@ public class User {
     )
     private boolean active = true;
 
-    // A null expiry identifies a normal account, including all pre-V15 users.
+    // A null expiry identifies a normal account,
+    // including all pre-V15 users.
     @Column(name = "initial_password_expires_at")
     private Instant initialPasswordExpiresAt;
 
-    @Column(name = "first_login_email_required", nullable = false)
+    @Column(
+            name = "first_login_email_required",
+            nullable = false
+    )
     private boolean firstLoginEmailRequired;
 
     @Column(name = "otp_email")
     private String otpEmail;
 
     public boolean emailLoginEnabled() {
-        return email != null && email.equals(otpEmail) && (role == Role.LEARNER || role == Role.TRAINER);
+        return email != null
+                && email.equals(otpEmail)
+                && (role == Role.LEARNER
+                    || role == Role.TRAINER);
     }
 
     public void approveOtpEmail() {
-        if (role != Role.LEARNER && role != Role.TRAINER) throw new IllegalStateException();
+
+        if (role != Role.LEARNER
+                && role != Role.TRAINER) {
+
+            throw new IllegalStateException();
+        }
+
         otpEmail = email;
     }
 
-    public boolean requiresInitialChange() { return initialPasswordExpiresAt != null; }
-
-    public boolean requiresEmailOtp() { return firstLoginEmailRequired; }
-
-    public boolean initialPasswordValidAt(Instant now) {
-        return requiresInitialChange() && now.isBefore(initialPasswordExpiresAt);
+    public boolean requiresInitialChange() {
+        return initialPasswordExpiresAt != null;
     }
 
-    public void beginInitialSetup(Instant expiry, boolean shared) {
+    public boolean requiresEmailOtp() {
+        return firstLoginEmailRequired;
+    }
+
+    public boolean initialPasswordValidAt(Instant now) {
+
+        return requiresInitialChange()
+                && now.isBefore(initialPasswordExpiresAt);
+    }
+
+    public void beginInitialSetup(
+            Instant expiry,
+            boolean shared) {
+
         if (role == Role.ADMIN || lastLoginAt != null) {
-            throw new IllegalStateException("Only unused non-admin accounts can be enrolled.");
+
+            throw new IllegalStateException(
+                    "Only unused non-admin accounts can be enrolled."
+            );
         }
-        initialPasswordExpiresAt = java.util.Objects.requireNonNull(expiry);
+
+        initialPasswordExpiresAt =
+                java.util.Objects.requireNonNull(expiry);
+
         firstLoginEmailRequired = shared;
+
         otpEmail = shared ? email : null;
     }
 
-    public void finishInitialSetup(String encodedPassword) {
+    public void finishInitialSetup(
+            String encodedPassword) {
+
         setPasswordHash(encodedPassword);
+
         firstLoginEmailRequired = false;
+
         initialPasswordExpiresAt = null;
     }
 
@@ -178,7 +224,11 @@ public class User {
     }
 
     public void setEmail(String email) {
-        if (!java.util.Objects.equals(this.email, email)) otpEmail = null;
+
+        if (!java.util.Objects.equals(this.email, email)) {
+            otpEmail = null;
+        }
+
         this.email = email;
     }
 
@@ -232,5 +282,9 @@ public class User {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public long getSecurityVersion() {
+        return securityVersion;
     }
 }

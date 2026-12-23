@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.auth.service;
 
 import com.calibo.attendance.auth.dto.ForgotPasswordRequest;
@@ -34,6 +33,10 @@ public class PasswordRecoveryService {
 
     private BrevoRecovery recovery;
     private EmailOtp otp;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.calibo.attendance.auth.security.AuthRateLimiter rateLimiter =
+            new com.calibo.attendance.auth.security.AuthRateLimiter(java.time.Clock.systemUTC());
 
     @org.springframework.beans.factory.annotation.Autowired
     void configureRecovery(BrevoRecovery recovery, EmailOtp otp) {
@@ -74,6 +77,8 @@ public class PasswordRecoveryService {
         String email = request.email()
                 .strip()
                 .toLowerCase(Locale.ROOT);
+
+        rateLimiter.recoveryAttempt(email);
 
         if (useBrevo()) {
             recovery.request(email);

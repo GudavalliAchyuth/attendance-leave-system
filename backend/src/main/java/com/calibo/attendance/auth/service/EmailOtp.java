@@ -30,7 +30,7 @@ public class EmailOtp {
     private final SecureRandom random = new SecureRandom();
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(24), Thread.ofPlatform().daemon().factory(),
-            new ThreadPoolExecutor.DiscardPolicy());
+            new ThreadPoolExecutor.AbortPolicy());
 
     public EmailOtp(JdbcTemplate db, TransactionTemplate tx, UserRepository users,
                     OtpMailer mailer, Clock clock, @Value("${EMAIL_OTP_SECRET:}") String key) {
@@ -61,13 +61,18 @@ public class EmailOtp {
     }
 
     public void enqueue(String identifier, boolean first) {
-        if (ready()) executor.execute(() -> {
-            try {
-                send(identifier, first);
-            } catch (Exception error) {
-                org.slf4j.LoggerFactory.getLogger(EmailOtp.class).warn("Email sign-in delivery failed");
-            }
-        });
+        if (!ready()) return;
+        try {
+            executor.execute(() -> {
+                try {
+                    send(identifier, first);
+                } catch (Exception error) {
+                    org.slf4j.LoggerFactory.getLogger(EmailOtp.class).warn("Email sign-in delivery failed");
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            org.slf4j.LoggerFactory.getLogger(EmailOtp.class).warn("Email sign-in queue unavailable; request not queued");
+        }
     }
 
     @PreDestroy

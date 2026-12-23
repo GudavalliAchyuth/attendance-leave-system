@@ -120,11 +120,17 @@ public class AuthService {
     @org.springframework.beans.factory.annotation.Autowired
     private EmailOtp otp;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.calibo.attendance.auth.security.AuthRateLimiter rateLimiter =
+            new com.calibo.attendance.auth.security.AuthRateLimiter(Clock.systemUTC());
+
     private User authenticateLocked(LoginRequest request) {
         Objects.requireNonNull(
                 request,
                 "Login request is required"
         );
+
+        rateLimiter.passwordAttempt(request.identifier());
 
         if (request.identifier() == null
                 || request.identifier().isBlank()
@@ -177,6 +183,7 @@ public class AuthService {
             throw invalidCredentials();
         }
 
+        rateLimiter.passwordSucceeded(request.identifier());
         return user;
     }
 
@@ -219,7 +226,7 @@ public class AuthService {
                 clock.instant()
         );
 
-        userRepository.save(user);
+        userRepository.saveAndFlush(user);
 
         AuthenticatedUserResponse authenticatedUser =
                 buildAuthenticatedUser(user);

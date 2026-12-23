@@ -387,7 +387,7 @@ class AuthServiceTest {
                 .setLastLoginAt(NOW);
 
         verify(userRepository)
-                .save(user);
+                .saveAndFlush(user);
     }
 
     @Test
@@ -427,7 +427,7 @@ class AuthServiceTest {
         );
 
         order.verify(userRepository)
-                .save(user);
+                .saveAndFlush(user);
 
         order.verify(jwtService)
                 .generateAccessToken(
@@ -721,7 +721,7 @@ class AuthServiceTest {
         );
 
         verify(userRepository, never())
-                .save(any(User.class));
+                .saveAndFlush(any(User.class));
 
         verifyNoInteractions(
                 jwtService,
@@ -745,7 +745,7 @@ class AuthServiceTest {
         );
 
         verify(userRepository, never())
-                .save(any(User.class));
+                .saveAndFlush(any(User.class));
 
         verifyNoInteractions(
                 jwtService,
@@ -813,7 +813,7 @@ class AuthServiceTest {
                 );
 
         verify(userRepository)
-                .save(user);
+                .saveAndFlush(user);
     }
 
     @Test
