@@ -41,6 +41,7 @@ import { useAuth } from '@/context/AuthContext';
 
 import PageHeader from '@/components/common/PageHeader';
 import accountService from '@/services/accountService';
+import ProfileIdentityActions from './ProfileIdentityActions';
 
 import { getErrorMessage } from '@/api/apiClient';
 
@@ -308,6 +309,8 @@ export default function ProfilePage() {
           </Stack>
         }
       />
+
+      {personalProfile && <ProfileIdentityActions key={user?.id} role={role} />}
 
       {loading && <LinearProgress />}
 

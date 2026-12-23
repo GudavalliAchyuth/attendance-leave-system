@@ -16,7 +16,7 @@ import ErrorBoundary
 
 export default function App() {
   return (
-    <ThemeProvider theme={appTheme}>
+    <ThemeProvider theme={appTheme} defaultMode="light" modeStorageKey="calibo-theme-mode">
       <CssBaseline />
 
       <ErrorBoundary>

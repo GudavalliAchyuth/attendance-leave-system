@@ -54,6 +54,11 @@ public class WorkingDayService {
                         batch.getId(), date) > 0;
     }
 
+    public Set<LocalDate> getHolidayDates(Batch batch, LocalDate fromDate, LocalDate toDate) {
+        return Set.copyOf(holidayRepository.findApplicableHolidayDates(
+                batch.getId(), fromDate, toDate));
+    }
+
     public boolean isWorkingDay(
             Batch batch,
             LocalDate date) {

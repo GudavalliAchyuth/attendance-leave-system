@@ -16,6 +16,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(properties = {"PASSWORD_RESET_ORIGIN=https://academy.invalid/",
@@ -121,4 +123,81 @@ class BrevoRecoveryIntegrationTest {
             assertThrows(IllegalArgumentException.class, () -> BrevoRecovery.validate(url));
         }
     }
+    @Test
+@Transactional
+void verifiedAdminCanRecoverPassword() {
+
+    User user = account(Role.ADMIN);
+
+    user.approveVerifiedProfileEmail();
+
+    users.saveAndFlush(user);
+
+    assertTrue(user.hasVerifiedEmail());
+    assertFalse(user.emailLoginEnabled());
+
+    brevo.deliver(user.getEmail());
+
+    String token = capture(user.getEmail(), false);
+
+    reset(token);
+
+    User updated = users.findById(user.getId())
+            .orElseThrow();
+
+    assertTrue(passwords.matches(
+            "NewPassword!2026",
+            updated.getPasswordHash()
+    ));
+}
+
+@Test
+@Transactional
+void changedAdminEmailRequiresNewVerification() {
+
+    User user = account(Role.ADMIN);
+
+    user.approveVerifiedProfileEmail();
+
+    users.saveAndFlush(user);
+
+    user.setEmail("changed" + user.getEmail());
+
+    users.saveAndFlush(user);
+
+    assertFalse(user.hasVerifiedEmail());
+
+    brevo.deliver(user.getEmail());
+
+    verify(mail, never()).sendReset(
+            anyString(),
+            anyString()
+    );
+}
+
+@Test
+@Transactional
+void adminEmailChangeInvalidatesPreviousResetLink() {
+
+    User user = account(Role.ADMIN);
+
+    user.approveVerifiedProfileEmail();
+
+    users.saveAndFlush(user);
+
+    brevo.deliver(user.getEmail());
+
+    String token = capture(user.getEmail(), false);
+
+    user.setEmail("changed" + user.getEmail());
+
+    user.approveVerifiedProfileEmail();
+
+    users.saveAndFlush(user);
+
+    assertThrows(
+            UnauthorizedException.class,
+            () -> reset(token)
+    );
+}
 }

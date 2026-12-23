@@ -76,5 +76,15 @@ public interface BatchRepository
             @Param("id") Long id
     );
 
+    @Query("""
+            SELECT b FROM Batch b
+            WHERE b.startDate <= :toDate
+              AND (b.endDate IS NULL OR b.endDate >= :fromDate)
+            ORDER BY b.id
+            """)
+    java.util.List<Batch> findReportBatches(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
     java.util.List<Batch> findByBatchCodeIn(java.util.Collection<String> codes);
 }

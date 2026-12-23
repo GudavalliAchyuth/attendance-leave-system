@@ -116,6 +116,19 @@ public interface LearnerBatchRepository
             @Param("toDate") LocalDate toDate
     );
 
+    @Query("""
+            SELECT lb FROM LearnerBatch lb
+            JOIN FETCH lb.learner l
+            JOIN FETCH l.user
+            WHERE lb.batch.id = :batchId
+              AND lb.assignedFrom <= :toDate
+              AND (lb.assignedTo IS NULL OR lb.assignedTo >= :fromDate)
+            """)
+    List<LearnerBatch> findReportAssignments(
+            @Param("batchId") Long batchId,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT lb

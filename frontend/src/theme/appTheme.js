@@ -4,7 +4,9 @@ import {
 } from '@mui/material/styles';
 
 let appTheme = createTheme({
-  palette: {
+  cssVariables: true,
+  colorSchemes: {
+    light: { palette: {
     mode: 'light',
 
     primary: {
@@ -48,6 +50,19 @@ let appTheme = createTheme({
     },
 
     divider: '#E2E8F0',
+  } },
+    dark: { palette: {
+    mode: 'dark',
+    primary: { main: '#5EEAD4', contrastText: '#042F2E' },
+    secondary: { main: '#94A3B8', contrastText: '#0F172A' },
+    background: { default: '#0F172A', paper: '#1E293B' },
+    text: { primary: '#F1F5F9', secondary: '#CBD5E1' },
+    success: { main: '#86EFAC' },
+    error: { main: '#FCA5A5' },
+    warning: { main: '#FCD34D' },
+    info: { main: '#7DD3FC' },
+    divider: '#475569',
+  } },
   },
 
   typography: {
@@ -105,7 +120,7 @@ let appTheme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         body: {
-          backgroundColor: '#f8fafc',
+          backgroundColor: 'var(--mui-palette-background-default)',
         },
       },
     },
@@ -138,7 +153,7 @@ let appTheme = createTheme({
     MuiCard: {
       styleOverrides: {
         root: {
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--mui-palette-divider)',
           borderRadius: 12,
           boxShadow:
             '0 2px 8px rgba(15, 23, 42, 0.04)',
@@ -172,14 +187,14 @@ let appTheme = createTheme({
       styleOverrides: {
         root: {
           borderBottom:
-            '1px solid #e2e8f0',
+            '1px solid var(--mui-palette-divider)',
           padding: '12px 16px',
         },
 
         head: {
           fontWeight: 700,
-          color: '#334155',
-          backgroundColor: '#f1f5f9',
+          color: 'var(--mui-palette-text-primary)',
+          backgroundColor: 'var(--mui-palette-action-hover)',
           whiteSpace: 'nowrap',
         },
       },
@@ -189,7 +204,7 @@ let appTheme = createTheme({
       styleOverrides: {
         root: {
           '&.MuiTableRow-hover:hover': {
-            backgroundColor: '#f8fafc',
+            backgroundColor: 'var(--mui-palette-background-default)',
           },
         },
       },

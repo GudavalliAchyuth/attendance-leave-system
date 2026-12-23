@@ -27,7 +27,7 @@ import {
   useMediaQuery,
 } from '@mui/material';
 
-import { useTheme } from '@mui/material/styles';
+import { useColorScheme, useTheme } from '@mui/material/styles';
 
 import {
   DashboardOutlined,
@@ -220,6 +220,7 @@ function getInitials(name) {
 
 export default function DashboardLayout() {
   const theme = useTheme();
+  const { mode, setMode } = useColorScheme();
 
   const desktop = useMediaQuery(
     theme.breakpoints.up('lg')
@@ -665,6 +666,37 @@ export default function DashboardLayout() {
 
               Change Password
             </MenuItem>
+
+            <Divider />
+
+            <MenuItem disabled sx={{ opacity: '1 !important' }}>
+              <Typography variant="caption" color="text.secondary">
+                Appearance
+              </Typography>
+            </MenuItem>
+
+            {[
+              { value: 'light', label: 'Light mode' },
+              { value: 'dark', label: 'Dark mode' },
+              { value: 'system', label: 'System default' },
+            ].map((option) => (
+              <MenuItem
+                key={option.value}
+                selected={mode === option.value}
+                disabled={!mode}
+                onClick={() => {
+                  setMode(option.value);
+                  closeAccountMenu();
+                }}
+              >
+                <ListItemText primary={option.label} />
+                {mode === option.value && (
+                  <Typography component="span" color="primary.main" sx={{ ml: 2 }}>
+                    {'\u2713'}
+                  </Typography>
+                )}
+              </MenuItem>
+            ))}
 
             <Divider />
 

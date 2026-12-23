@@ -154,17 +154,7 @@ public class MonthlyReportService {
             authorizationService.requirePermission(
                     Permission.REPORT_READ_ALL);
 
-            batches = batchRepository.findAll()
-                    .stream()
-                    .filter(batch ->
-                            !batch.getStartDate()
-                                    .isAfter(toDate)
-                            && (batch.getEndDate() == null
-                                || !batch.getEndDate()
-                                        .isBefore(fromDate)))
-                    .sorted(
-                            Comparator.comparing(Batch::getId))
-                    .toList();
+            batches = batchRepository.findReportBatches(fromDate, toDate);
         }
 
         List<LearnerReportRow> rows =
