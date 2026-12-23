@@ -59,6 +59,17 @@ class ReportCalculationService {
 
     AttendanceSummaryResponse calculate(Learner learner, Batch batch, LocalDate fromDate, LocalDate toDate,
             java.util.function.Consumer<TrainerLearnerReportService.Day> capture) {
+        return calculate(learner, batch, fromDate, toDate, capture,
+                holidayDates(batch, fromDate, toDate));
+    }
+
+    java.util.Set<LocalDate> holidayDates(Batch batch, LocalDate fromDate, LocalDate toDate) {
+        return workingDayService.getHolidayDates(batch, fromDate, toDate);
+    }
+
+    AttendanceSummaryResponse calculate(Learner learner, Batch batch, LocalDate fromDate, LocalDate toDate,
+            java.util.function.Consumer<TrainerLearnerReportService.Day> capture,
+            java.util.Set<LocalDate> holidays) {
         var assignments =
                 assignmentRepository.findOverlappingAssignments(
                         learner.getId(), fromDate, toDate)
@@ -129,7 +140,7 @@ class ReportCalculationService {
                 continue;
             }
 
-            if (workingDayService.isHoliday(batch, date)) {
+            if (holidays.contains(date)) {
 
                 holidayDays++;
                 continue;

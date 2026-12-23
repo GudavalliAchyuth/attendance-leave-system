@@ -17,7 +17,6 @@ import com.calibo.attendance.report.dto.LearnerReportRow;
 import com.calibo.attendance.settings.service.SystemSettingsReader;
 import com.calibo.attendance.trainer.mapper.TrainerMapper;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -177,10 +176,7 @@ public class BatchReportService {
         Map<Long, Learner> learners = new TreeMap<>();
 
         learnerBatchRepository
-                .findByBatch_Id(
-                        batch.getId(),
-                        Pageable.unpaged())
-                .getContent()
+                .findReportAssignments(batch.getId(), fromDate, toDate)
                 .stream()
                 .filter(assignment -> periods.stream().anyMatch(period ->
                         period.overlaps(assignment.getAssignedFrom(), assignment.getAssignedTo())))
@@ -195,11 +191,14 @@ public class BatchReportService {
         List<AttendanceSummaryResponse> summaries =
                 new ArrayList<>(learners.size());
 
+        var holidays = learners.isEmpty() ? java.util.Set.<LocalDate>of()
+                : reportCalculationService.holidayDates(batch, fromDate, toDate);
+
         for (Learner learner : learners.values()) {
 
             // Calculate only authorized intervals. Combine raw totals before rounding.
             var parts = periods.stream().map(period -> reportCalculationService.calculate(
-                    learner, batch, period.from(), period.to())).toList();
+                    learner, batch, period.from(), period.to(), null, holidays)).toList();
             var summary = parts.size() == 1 ? parts.getFirst()
                     : dashboardSummaryService.combine(fromDate, toDate, parts);
 
