@@ -160,6 +160,37 @@ export function AuthProvider({ children }) {
     }
   }, [clearUser]);
 
+  // Synchronize personal information after a profile update.
+  const updateUserProfile = useCallback((profile) => {
+    if (!profile || !user || !authenticated) {
+      return;
+    }
+
+    if (!tokenManager.getToken()) {
+      return;
+    }
+
+    if (
+      String(profile.id) !== String(user.id) ||
+      profile.role !== user.role
+    ) {
+      return;
+    }
+
+    const updatedUser = {
+      ...user,
+      fullName: profile.fullName ?? user.fullName,
+      username: profile.username ?? user.username,
+      email: profile.email ?? user.email,
+      phone: profile.phone,
+      active: profile.active,
+      lastLoginAt: profile.lastLoginAt,
+    };
+
+    cacheUser(updatedUser);
+    setUser(updatedUser);
+  }, [user, authenticated]);
+
   const hasRole = (...roles) => {
     return authenticated && roles.includes(user?.role);
   };
@@ -173,6 +204,7 @@ export function AuthProvider({ children }) {
         login,
         logout,
         hasRole,
+        updateUserProfile,
       }}
     >
       {children}

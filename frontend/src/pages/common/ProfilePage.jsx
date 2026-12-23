@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react';
 
 import {
@@ -12,6 +13,12 @@ import {
   LinearProgress,
   Stack,
   Typography,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Snackbar,
 } from '@mui/material';
 
 import {
@@ -23,6 +30,7 @@ import {
   BadgeOutlined,
   SchoolOutlined,
   SecurityOutlined,
+  EditOutlined,
 } from '@mui/icons-material';
 
 import { useNavigate } from 'react-router-dom';
@@ -42,11 +50,7 @@ const ROLE_LABELS = {
   LEARNER: 'Learner',
 };
 
-function ProfileField({
-  label,
-  value,
-  icon: Icon,
-}) {
+function ProfileField({ label, value, icon: Icon }) {
   return (
     <Stack
       direction="row"
@@ -102,43 +106,66 @@ function ProfileGrid({ children }) {
 }
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, updateUserProfile } = useAuth();
   const navigate = useNavigate();
 
   const role = user?.role;
 
   const [profile, setProfile] = useState(null);
+  const [personalProfile, setPersonalProfile] =
+    useState(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [fullNameInput, setFullNameInput] =
+    useState('');
+
+  const [phoneInput, setPhoneInput] =
+    useState('');
+
+  const [editError, setEditError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  // Load personal and role-specific information.
   useEffect(() => {
     let active = true;
 
     async function loadProfile() {
       setProfile(null);
+      setPersonalProfile(null);
       setError('');
 
-      if (!['LEARNER', 'TRAINER'].includes(role)) {
-      setLoading(false);
-
-      return;
+      if (!role) {
+        setLoading(false);
+        return;
       }
 
       setLoading(true);
 
       try {
-        const result =
-          await accountService.getOwnProfile(role);
+        const personal =
+          await accountService.getMyProfile();
 
-        if (active) {
-          setProfile(result);
+        if (!active) return;
+
+        setPersonalProfile(personal);
+
+        if (['LEARNER', 'TRAINER'].includes(role)) {
+          const result =
+            await accountService.getOwnProfile(role);
+
+          if (active) {
+            setProfile(result);
+          }
         }
       } catch (requestError) {
         if (active) {
-          setError(
-            getErrorMessage(requestError)
-          );
+          setError(getErrorMessage(requestError));
         }
       } finally {
         if (active) {
@@ -154,10 +181,10 @@ export default function ProfilePage() {
     };
   }, [role, user?.id, reloadKey]);
 
-  const account = profile?.user ?? user;
+  const account =
+    personalProfile ?? profile?.user ?? user;
 
-  const fullName =
-    account?.fullName || 'User';
+  const fullName = account?.fullName || 'User';
 
   const initials = fullName
     .trim()
@@ -181,22 +208,104 @@ export default function ProfilePage() {
     );
   }
 
+  // Open the edit dialog with existing values.
+  function openEditProfile() {
+    setFullNameInput(account?.fullName ?? '');
+    setPhoneInput(account?.phone ?? '');
+    setEditError('');
+    setEditing(true);
+  }
+
+  function closeEditProfile() {
+    if (saving) return;
+
+    setEditing(false);
+    setEditError('');
+  }
+
+  // Validate and save personal information.
+  async function saveProfile(event) {
+    event.preventDefault();
+
+    if (saving) return;
+
+    const name = fullNameInput.trim();
+    const phone = phoneInput.trim();
+
+    if (!name || name.length > 150) {
+      setEditError(
+        'Enter a valid full name (1-150 characters).'
+      );
+      return;
+    }
+
+    if (
+      phone &&
+      (
+        phone.length > 20 ||
+        !/^\+?[0-9][0-9 ()-]{6,19}$/.test(phone)
+      )
+    ) {
+      setEditError('Enter a valid phone number.');
+      return;
+    }
+
+    setSaving(true);
+    setEditError('');
+
+    try {
+      const updated =
+        await accountService.updateMyProfile({
+          fullName: name,
+          phone,
+        });
+
+      setPersonalProfile(updated);
+
+      // Update the authenticated user information.
+      updateUserProfile(updated);
+
+      setEditing(false);
+      setSuccess('Profile updated successfully.');
+    } catch (requestError) {
+      setEditError(getErrorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <Stack spacing={3}>
       <PageHeader
         title="My Profile"
-        description="View your personal information and account details."
+        description="View and manage your personal information and account details."
         actions={
-          role !== 'ADMIN' && (
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            flexWrap="wrap"
+          >
             <Button
               variant="outlined"
               startIcon={<RefreshOutlined />}
-              disabled={loading}
+              disabled={loading || saving}
               onClick={refresh}
             >
               Refresh
             </Button>
-          )
+
+            <Button
+              variant="contained"
+              startIcon={<EditOutlined />}
+              disabled={
+                loading || saving || !personalProfile
+              }
+              onClick={openEditProfile}
+            >
+              Edit Profile
+            </Button>
+          </Stack>
         }
       />
 
@@ -209,6 +318,7 @@ export default function ProfilePage() {
             <Button
               color="inherit"
               onClick={refresh}
+              disabled={loading || saving}
             >
               Retry
             </Button>
@@ -218,6 +328,7 @@ export default function ProfilePage() {
         </Alert>
       )}
 
+      {/* Profile overview */}
       <Card>
         <CardContent>
           <Stack
@@ -259,7 +370,10 @@ export default function ProfilePage() {
                 {fullName}
               </Typography>
 
-              <Typography color="text.secondary">
+              <Typography
+                color="text.secondary"
+                sx={{ overflowWrap: 'anywhere' }}
+              >
                 {account?.email || 'Calibo AI Academy'}
               </Typography>
 
@@ -295,15 +409,7 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {role === 'ADMIN' && (
-        <Alert severity="info">
-          Administrator information is displayed
-          from the current authenticated session.
-          Some account details may be unavailable
-          after refreshing the application.
-        </Alert>
-      )}
-
+      {/* Personal information */}
       <Card>
         <CardContent>
           <Stack spacing={2}>
@@ -356,6 +462,7 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
+      {/* Learner information */}
       {role === 'LEARNER' && (
         <Card>
           <CardContent>
@@ -411,6 +518,7 @@ export default function ProfilePage() {
         </Card>
       )}
 
+      {/* Trainer information */}
       {role === 'TRAINER' && (
         <Card>
           <CardContent>
@@ -465,6 +573,7 @@ export default function ProfilePage() {
         </Card>
       )}
 
+      {/* Account security */}
       <Card>
         <CardContent>
           <Stack spacing={2}>
@@ -500,10 +609,145 @@ export default function ProfilePage() {
           variant="body2"
           color="text.secondary"
         >
-          Contact your administrator if any personal
-          or academic information needs to be updated.
+          Contact your administrator to update your
+          email address or academic information.
         </Typography>
       )}
+
+      {/* Edit profile dialog */}
+      <Dialog
+        open={editing}
+        onClose={closeEditProfile}
+        fullWidth
+        maxWidth="sm"
+        disableEscapeKeyDown={saving}
+        aria-labelledby="edit-profile-title"
+      >
+        <Box component="form" onSubmit={saveProfile}>
+          <DialogTitle id="edit-profile-title">
+            Edit Profile
+          </DialogTitle>
+
+          <DialogContent dividers>
+            <Stack spacing={3}>
+              {editError && (
+                <Alert severity="error">
+                  {editError}
+                </Alert>
+              )}
+
+              {saving && <LinearProgress />}
+
+              <TextField
+                label="Full Name"
+                value={fullNameInput}
+                onChange={(event) =>
+                  setFullNameInput(event.target.value)
+                }
+                required
+                fullWidth
+                autoFocus
+                disabled={saving}
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 150,
+                  },
+                }}
+              />
+
+              <TextField
+                label="Phone Number"
+                type="tel"
+                value={phoneInput}
+                onChange={(event) =>
+                  setPhoneInput(event.target.value)
+                }
+                fullWidth
+                disabled={saving}
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 20,
+                  },
+                }}
+                helperText="Optional. Include country code if needed."
+              />
+
+              <TextField
+                label="Username"
+                value={account?.username ?? ''}
+                fullWidth
+                slotProps={{
+                  input: {
+                    readOnly: true,
+                  },
+                }}
+              />
+
+              <TextField
+                label="Email Address"
+                value={account?.email ?? ''}
+                fullWidth
+                slotProps={{
+                  input: {
+                    readOnly: true,
+                  },
+                }}
+              />
+
+              <Alert severity="info">
+                Only your full name and phone number
+                can be updated here. Username, email,
+                account role and academic information
+                remain unchanged.
+              </Alert>
+            </Stack>
+          </DialogContent>
+
+          <DialogActions
+            sx={{
+              px: 3,
+              py: 2,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Button
+              onClick={closeEditProfile}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={
+                saving || !fullNameInput.trim()
+              }
+            >
+              {saving ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      {/* Success notification */}
+      <Snackbar
+        open={Boolean(success)}
+        autoHideDuration={4000}
+        onClose={() => setSuccess('')}
+        anchorOrigin={{
+          vertical: 'bottom',
+          horizontal: 'center',
+        }}
+      >
+        <Alert
+          severity="success"
+          variant="filled"
+          onClose={() => setSuccess('')}
+        >
+          {success}
+        </Alert>
+      </Snackbar>
     </Stack>
   );
 }
