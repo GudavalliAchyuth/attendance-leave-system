@@ -71,6 +71,29 @@ export const accountService = {
     return unwrapResponse(response);
   },
 
+  // Get the current user's personal information.
+  async getMyProfile(config = {}) {
+    const response = await apiClient.get(
+      '/profile',
+      config
+    );
+
+    return unwrapResponse(response);
+  },
+
+  // Update only the allowed personal information.
+  async updateMyProfile({ fullName, phone }) {
+    const response = await apiClient.put(
+      '/profile',
+      {
+        fullName: fullName.trim(),
+        phone: phone?.trim() || null,
+      }
+    );
+
+    return unwrapResponse(response);
+  },
+
   async getLearners(params = {}, config = {}) {
     return accountService.getAccounts(
       'LEARNER',
