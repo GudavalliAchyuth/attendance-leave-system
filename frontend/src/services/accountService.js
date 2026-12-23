@@ -94,6 +94,18 @@ export const accountService = {
     return unwrapResponse(response);
   },
 
+  async changeUsername(payload) {
+    return apiClient.put('/profile/username', payload);
+  },
+
+  async requestEmailChange(payload) {
+    return apiClient.post('/profile/email/request', payload);
+  },
+
+  async verifyEmailChange(payload) {
+    return apiClient.put('/profile/email/verify', payload);
+  },
+
   async getLearners(params = {}, config = {}) {
     return accountService.getAccounts(
       'LEARNER',

@@ -102,9 +102,14 @@ public class User {
     @Column(name = "otp_email")
     private String otpEmail;
 
+    // Check whether the current email is approved.
+    public boolean hasVerifiedEmail() {
+        return email != null && email.equals(otpEmail);
+    }
+
+    // Email OTP login is available only for trainers and learners.
     public boolean emailLoginEnabled() {
-        return email != null
-                && email.equals(otpEmail)
+        return hasVerifiedEmail()
                 && (role == Role.LEARNER
                     || role == Role.TRAINER);
     }
@@ -117,6 +122,11 @@ public class User {
             throw new IllegalStateException();
         }
 
+        otpEmail = email;
+    }
+
+    // Call only after successful email-change verification.
+    public void approveVerifiedProfileEmail() {
         otpEmail = email;
     }
 
