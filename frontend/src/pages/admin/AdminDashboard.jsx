@@ -44,6 +44,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 
 import { useNavigate } from 'react-router-dom';
@@ -260,6 +261,8 @@ export default function AdminDashboard() {
     (total, item) => total + item.value,
     0
   );
+
+  const share = (value, total) => total > 0 ? `${(Number(value) / total * 100).toFixed(1)}%` : "0.0%";
 
   const recentLeaves =
     data?.recentLeaveApplications ?? [];
@@ -539,6 +542,7 @@ export default function AdminDashboard() {
                   height="100%"
                 >
                   <PieChart>
+                    <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize={20} fontWeight={600}>{totalToday}</text>
                     <Pie
                       data={todayAttendance}
                       dataKey="value"
@@ -546,6 +550,7 @@ export default function AdminDashboard() {
                       innerRadius="48%"
                       outerRadius="75%"
                       paddingAngle={2}
+                      isAnimationActive={false}
                     >
                       {todayAttendance.map((item) => (
                         <Cell
@@ -624,7 +629,7 @@ export default function AdminDashboard() {
                 <BarChart
                   data={monthlyAttendance}
                   margin={{
-                    top: 10,
+                    top: 28,
                     right: 10,
                     left: 0,
                     bottom: 35,
@@ -651,6 +656,7 @@ export default function AdminDashboard() {
                     dataKey="value"
                     name="Learner-days"
                     radius={[6, 6, 0, 0]}
+                    isAnimationActive={false}
                   >
                     {monthlyAttendance.map((item) => (
                       <Cell
@@ -658,6 +664,7 @@ export default function AdminDashboard() {
                         fill={item.color}
                       />
                     ))}
+                  <LabelList dataKey="value" position="top" fontSize={11} fill="currentColor" formatter={(value) => Number(value) > 0 ? `${value} (${share(value, totalMonthly)})` : ""} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -719,7 +726,7 @@ export default function AdminDashboard() {
                   layout="vertical"
                   margin={{
                     top: 5,
-                    right: 20,
+                    right: 55,
                     left: 15,
                     bottom: 5,
                   }}
@@ -747,6 +754,7 @@ export default function AdminDashboard() {
                     dataKey="value"
                     name="Applications"
                     radius={[0, 6, 6, 0]}
+                    isAnimationActive={false}
                   >
                     {leaveDistribution.map((item) => (
                       <Cell
@@ -754,6 +762,7 @@ export default function AdminDashboard() {
                         fill={item.color}
                       />
                     ))}
+                  <LabelList dataKey="value" position="right" fontSize={11} fill="currentColor" formatter={(value) => Number(value) > 0 ? `${value} (${share(value, totalLeave)})` : ""} />
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
