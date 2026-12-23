@@ -42,6 +42,10 @@ class CustomJwtAuthenticationConverterTest {
 
     private Jwt createJwt(String subject, String role) {
 
+        return createJwt(subject, role, 0L);
+    }
+
+    private Jwt createJwt(String subject, String role, Object version) {
         Jwt.Builder builder = Jwt.withTokenValue("test-jwt")
                 .header("alg", "HS256")
                 .issuedAt(NOW)
@@ -55,6 +59,9 @@ class CustomJwtAuthenticationConverterTest {
             builder.claim("role", role);
         }
 
+        if (version != null) {
+            builder.claim("security_version", version);
+        }
         return builder.build();
     }
 
@@ -361,4 +368,26 @@ class CustomJwtAuthenticationConverterTest {
 
         verifyNoInteractions(userDetailsService);
     }
+
+    @Test
+    void shouldRejectMissingSecurityVersion() {
+        prepareUser(Role.ADMIN, true);
+        assertInvalidToken(createJwt("100", "ADMIN", null));
+    }
+
+    @Test
+    void shouldRejectMismatchedSecurityVersion() {
+        CustomUserDetails details = prepareUser(Role.ADMIN, true);
+        assertInvalidToken(createJwt("100", "ADMIN", 1L));
+        assertNull(details.getPassword());
+    }
+
+    @Test
+    void shouldRejectMalformedSecurityVersions() {
+        for (Object version : new Object[]{"0", -1L, 0.5, true}) {
+            prepareUser(Role.ADMIN, true);
+            assertInvalidToken(createJwt("100", "ADMIN", version));
+        }
+    }
+
 }

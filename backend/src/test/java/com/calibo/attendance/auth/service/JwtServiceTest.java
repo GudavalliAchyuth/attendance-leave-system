@@ -116,6 +116,7 @@ class JwtServiceTest {
             boolean active) {
 
         User user = mock(User.class);
+        when(user.getSecurityVersion()).thenReturn(7L);
 
         when(user.getId())
                 .thenReturn(USER_ID);
@@ -174,6 +175,7 @@ class JwtServiceTest {
                         .claim("role", role)
 
                         .claim("token_type", tokenType)
+                        .claim("security_version", 7L)
 
                         .build();
 
@@ -674,4 +676,11 @@ class JwtServiceTest {
                 )
         );
     }
+
+    @Test
+    void shouldIncludeCurrentSecurityVersion() {
+        Jwt jwt = jwtService.decodeAccessToken(generateToken(Role.ADMIN));
+        assertEquals(7L, ((Number) jwt.getClaims().get("security_version")).longValue());
+    }
+
 }

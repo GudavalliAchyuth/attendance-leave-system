@@ -92,6 +92,12 @@ public class CustomJwtAuthenticationConverter
                 throw invalidToken();
             }
 
+            Object version = jwt.getClaims().get("security_version");
+            if (!(version instanceof Integer || version instanceof Long)
+                    || ((Number) version).longValue() != userDetails.getSecurityVersion()) {
+                throw invalidToken();
+            }
+
             return new JwtAuthenticationToken(
                     jwt,
                     userDetails.getAuthorities(),

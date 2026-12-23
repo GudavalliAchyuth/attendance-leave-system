@@ -936,4 +936,39 @@ class AuthenticationSecurityIntegrationTest {
             return Map.of("result", "admin-allowed");
         }
     }
+
+    @Test
+    void shouldRejectOldJwtAfterPasswordHashChange() throws Exception {
+        String oldToken = generateAccessToken();
+        long oldVersion = testUser.getSecurityVersion();
+        testUser.setPasswordHash(passwordService.encode("NewIntegration@2026"));
+        testUser = userRepository.saveAndFlush(testUser);
+        assertEquals(oldVersion + 1, testUser.getSecurityVersion());
+        assertEquals(401, send("GET", PROTECTED_PATH, null, bearer(oldToken)).statusCode());
+        assertEquals(200, send("GET", PROTECTED_PATH, null, bearer(generateAccessToken())).statusCode());
+    }
+
+    @Test
+    void shouldRejectOldJwtAfterAccountReactivation() throws Exception {
+        String oldToken = generateAccessToken();
+        long oldVersion = testUser.getSecurityVersion();
+        testUser.setActive(false);
+        testUser = userRepository.saveAndFlush(testUser);
+        testUser.setActive(true);
+        testUser = userRepository.saveAndFlush(testUser);
+        assertEquals(oldVersion + 2, testUser.getSecurityVersion());
+        assertEquals(401, send("GET", PROTECTED_PATH, null, bearer(oldToken)).statusCode());
+        assertEquals(200, send("GET", PROTECTED_PATH, null, bearer(generateAccessToken())).statusCode());
+    }
+
+    @Test
+    void shouldPreserveSecurityVersionAfterProfileUpdate() throws Exception {
+        String token = generateAccessToken();
+        long version = testUser.getSecurityVersion();
+        testUser.setFullName("Updated Integration Test User");
+        testUser = userRepository.saveAndFlush(testUser);
+        assertEquals(version, testUser.getSecurityVersion());
+        assertEquals(200, send("GET", PROTECTED_PATH, null, bearer(token)).statusCode());
+    }
+
 }

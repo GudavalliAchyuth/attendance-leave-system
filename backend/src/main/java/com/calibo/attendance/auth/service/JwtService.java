@@ -119,6 +119,7 @@ public class JwtService {
                         ACCESS_TOKEN_TYPE
                 )
 
+                .claim("security_version", userDetails.getSecurityVersion())
                 .build();
 
         JwsHeader header = JwsHeader

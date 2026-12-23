@@ -21,6 +21,8 @@ public final class CustomUserDetails
 
     private final Long userId;
 
+    private final long securityVersion;
+
     private final String username;
 
     private final String email;
@@ -44,6 +46,9 @@ public final class CustomUserDetails
                 user.getId(),
                 "User ID is required"
         );
+
+        this.securityVersion =
+                user.getSecurityVersion();
 
         this.username = Objects.requireNonNull(
                 user.getUsername(),
@@ -77,6 +82,11 @@ public final class CustomUserDetails
     public Long getUserId() {
 
         return userId;
+    }
+
+    public long getSecurityVersion() {
+
+        return securityVersion;
     }
 
     public String getEmail() {

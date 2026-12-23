@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.common.exception;
 
 import com.calibo.attendance.common.dto.ErrorResponse;
@@ -65,6 +64,17 @@ public class GlobalExceptionHandler {
     /*
      * 1. Custom application exceptions
      */
+
+    @ExceptionHandler(com.calibo.attendance.auth.security.AuthRateLimiter.Limited.class)
+    public ResponseEntity<ErrorResponse> handleAuthRateLimit(
+            com.calibo.attendance.auth.security.AuthRateLimiter.Limited exception,
+            HttpServletRequest request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()));
+        headers.setCacheControl("no-store");
+        return buildResponse(HttpStatus.TOO_MANY_REQUESTS,
+                "Too many requests. Please try again later", request, List.of(), headers);
+    }
 
     @ExceptionHandler(ApplicationException.class)
     public ResponseEntity<ErrorResponse>
