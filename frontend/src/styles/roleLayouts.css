@@ -200,10 +200,6 @@ main.academy-main { padding-bottom: 104px; }
   min-width: 0;
 }
 
-.academy-main .recharts-wrapper {
-  max-width: 100%;
-}
-
 .academy-main .MuiAlert-message {
   min-width: 0;
   overflow-wrap: anywhere;
