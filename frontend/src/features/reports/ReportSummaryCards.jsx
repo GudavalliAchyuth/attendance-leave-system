@@ -27,6 +27,7 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
+  LabelList,
   PieChart,
   Pie,
 } from 'recharts';
@@ -258,6 +259,9 @@ if (isAggregate) {
     (item) => item.value > 0
   );
 
+  const chartTotal = pieData.reduce((total, item) => total + item.value, 0);
+  const share = (value) => chartTotal > 0 ? `${(value / chartTotal * 100).toFixed(1)}%` : "0.0%";
+
   const calculationComplete = isDaily
     ? report?.calculationComplete
     : summary?.calculationComplete;
@@ -441,7 +445,7 @@ if (isAggregate) {
                         maxBarSize={68}
                         data={chartData}
                         margin={{
-                          top: 10,
+                          top: 28,
                           right: 10,
                           bottom: 5,
                           left: 0,
@@ -483,6 +487,7 @@ if (isAggregate) {
                               fill={item.color}
                             />
                           ))}
+                          <LabelList dataKey="value" position="top" fontSize={11} fill="currentColor" formatter={(value) => Number(value) > 0 ? value : ""} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
@@ -522,6 +527,7 @@ if (isAggregate) {
                       minHeight={1}
                   >
                     <PieChart>
+                      <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize={20} fontWeight={600}>{Number(chartTotal.toFixed(2))}</text>
                       <Pie
                         isAnimationActive={false}
                         data={pieData}
@@ -547,7 +553,7 @@ if (isAggregate) {
                   {pieData.map((item) => (
                     <Stack key={item.name} direction="row" spacing={0.75} alignItems="center">
                       <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
-                      <Typography variant="caption">{item.name}: {item.value}</Typography>
+                      <Typography variant="caption">{item.name}: {item.value} ({share(item.value)})</Typography>
                     </Stack>
                   ))}
                 </Box>

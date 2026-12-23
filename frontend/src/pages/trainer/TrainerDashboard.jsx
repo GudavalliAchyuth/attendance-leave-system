@@ -37,6 +37,7 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 
 import { useNavigate } from 'react-router-dom';
@@ -339,36 +340,41 @@ export default function TrainerDashboard() {
                       isAnimationActive={false}
                       dataKey="Present"
                       stackId="attendance"
-                      fill="#16a34a"
-                    />
+                      fill="#16a34a">
+                      <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
+                    </Bar>
 
                     <Bar
                       isAnimationActive={false}
                       dataKey="Absent"
                       stackId="attendance"
-                      fill="#dc2626"
-                    />
+                      fill="#dc2626">
+                      <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
+                    </Bar>
 
                     <Bar
                       isAnimationActive={false}
                       dataKey="Late"
                       stackId="attendance"
-                      fill="#d97706"
-                    />
+                      fill="#d97706">
+                      <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
+                    </Bar>
 
                     <Bar
                       isAnimationActive={false}
                       dataKey="On Leave"
                       stackId="attendance"
-                      fill="#0284c7"
-                    />
+                      fill="#0284c7">
+                      <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
+                    </Bar>
 
                     <Bar
                       isAnimationActive={false}
                       dataKey="Pending"
                       stackId="attendance"
-                      fill="#94a3b8"
-                    />
+                      fill="#94a3b8">
+                      <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
+                    </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </Box>
@@ -379,6 +385,19 @@ export default function TrainerDashboard() {
                 ? 'Loading batch attendance...'
                 : 'No batch attendance information is available.'}
             </Alert>
+          )}
+          {batches.length > 0 && (
+            <Stack spacing={0.75} sx={{ mt: 2 }}>
+              {batches.map((item) => (
+                <Stack key={item.batch?.id} direction="row" justifyContent="space-between" gap={1}>
+                  <Typography variant="body2">{item.batch?.batchCode}</Typography>
+                  <Typography variant="body2" fontWeight={600}>
+                    {item.attendancePercentage == null ? 'N/A' : `${Number(item.attendancePercentage).toFixed(2)}%`}
+                  </Typography>
+                </Stack>
+              ))}
+              <Typography variant="caption" color="text.secondary">Official attendance percentage by batch</Typography>
+            </Stack>
           )}
         </CardContent>
       </Card>
