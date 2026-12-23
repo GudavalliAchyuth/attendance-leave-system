@@ -260,22 +260,25 @@ async function probe() {
     const response = await get('/api/auth/csrf');
     const csrfData = await response.json();
 
+    const csrfToken = csrfData.data?.token;
+    const headerName = csrfData.data?.headerName;
+
     const cookie = response.headers
       .getSetCookie()
       .map(value => value.split(';')[0])
-      .join('; ');
+      .find(value => value.startsWith('attendance_csrf='));
 
-    check(
-      response.ok && csrfData.token && cookie,
-      'CSRF setup'
-    );
+    check(response.ok, 'CSRF endpoint status');
+    check(csrfToken, 'CSRF token missing');
+    check(headerName === 'X-XSRF-TOKEN', 'CSRF header name');
+    check(cookie, 'CSRF cookie missing');
 
     return fetch(baseUrl + '/api/auth/' + route, {
       method: 'POST',
       redirect: 'manual',
       headers: {
         'Content-Type': 'application/json',
-        'X-XSRF-TOKEN': csrfData.token,
+        [headerName]: csrfToken,
         'Cookie': cookie
       },
       body: JSON.stringify(body),
