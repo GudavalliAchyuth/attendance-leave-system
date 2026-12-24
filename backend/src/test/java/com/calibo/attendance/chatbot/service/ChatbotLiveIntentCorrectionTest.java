@@ -44,4 +44,14 @@ class ChatbotLiveIntentCorrectionTest {
     @Test void personalPendingCount() {
         assertEquals(ChatbotToolName.GET_MY_LEAVE_APPLICATIONS, intent.identifyIntent("How many pending leaves do I have?").toolName());
     }
+    @Test void academyPoliciesOverrideReportContext() {
+        var registry = mock(ChatbotToolRegistry.class);
+        when(registry.isAllowed(ChatbotToolName.GET_MONTHLY_REPORT)).thenReturn(true);
+        var context = new ChatbotConversationContextService(registry);
+        String question = "Show current academy policies.";
+        assertEquals(ChatbotToolName.GET_APPLICABLE_POLICIES, intent.identifyIntent(question).toolName());
+        assertEquals(ChatbotToolName.GET_APPLICABLE_POLICIES,
+                intent.identifyIntent(context.resolveQuestion(question, "GET_MONTHLY_REPORT")).toolName());
+    }
+
 }

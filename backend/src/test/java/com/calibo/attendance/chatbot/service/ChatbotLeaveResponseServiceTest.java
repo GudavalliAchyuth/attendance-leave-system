@@ -486,6 +486,24 @@ class ChatbotLeaveResponseServiceTest {
         data.put("totalApplications", 12L);
         data.put("hasMore", true);
         String message = service.buildMessage("How many approved leave applications do I have?", data);
-        assertTrue(message.contains("You have 12 approved leave application(s)."), message);
+        assertTrue(message.contains("You have 12 approved leave applications."), message);
     }
+    @Test
+    void shouldReturnExplicitZeroPendingCount() {
+        var data = Map.of("applications", List.of(), "filtered", true,
+                "filterStatus", "PENDING", "totalApplications", 0L);
+        assertEquals("You have 0 pending leave applications.",
+                service.buildMessage("How many pending leaves do I have?", data));
+    }
+
+    @Test
+    void shouldUseSingularAndAvoidSelectingApplicationForCount() {
+        var data = result(application("APPROVED"));
+        data.put("filtered", true);
+        data.put("filterStatus", "APPROVED");
+        String question = "How many approved leaves do I have?";
+        assertEquals("You have 1 approved leave application.", service.buildMessage(question, data));
+        assertSame(data, ChatbotLeaveResponseService.withSelection(question, data));
+    }
+
 }

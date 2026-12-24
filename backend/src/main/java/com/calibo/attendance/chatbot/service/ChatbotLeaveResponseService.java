@@ -59,7 +59,13 @@ public class ChatbotLeaveResponseService {
         return startsWithAny(text, "show ", "list ", "display ", "find ", "get ");
     }
 
+    private static boolean isCountQuestion(String question) {
+        return question != null && startsWithAny(question.toLowerCase(Locale.ROOT).strip(),
+                "how many ", "count ", "number of ");
+    }
+
     static Object withSelection(String question, Object result) {
+        if (isCountQuestion(question)) return result;
         if (!(result instanceof Map<?, ?> data)
                 || !(data.get("applications") instanceof List<?> rows)
                 || rows.isEmpty() || needsList(question, data, rows.size())
@@ -116,6 +122,14 @@ public class ChatbotLeaveResponseService {
                   + "because you did not specify a year."
                 : "";
 
+        if (isCountQuestion(text)
+                && data.get("filterStatus") != null
+                && data.get("totalApplications") instanceof Number count) {
+            return "You have " + count.longValue() + " "
+                    + data.get("filterStatus").toString().toLowerCase(Locale.ROOT)
+                    + " leave application" + (count.longValue() == 1 ? "." : "s.") + yearNote;
+        }
+
         // No matching records
 
         if (applications.isEmpty()) {
@@ -131,14 +145,6 @@ public class ChatbotLeaveResponseService {
 
             return "You haven't submitted any "
                     + "leave applications yet.";
-        }
-
-        if (startsWithAny(text, "how many ", "count ", "number of ")
-                && data.get("filterStatus") != null
-                && data.get("totalApplications") instanceof Number count) {
-            return "You have " + count.longValue() + " "
-                    + data.get("filterStatus").toString().toLowerCase(Locale.ROOT)
-                    + " leave application(s)." + yearNote;
         }
 
         if (needsList(text, data, applications.size())) {
