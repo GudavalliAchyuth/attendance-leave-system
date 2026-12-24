@@ -119,8 +119,8 @@ public class ChatbotToolExecutor {
             // Live business data
             // =================================
 
-            case GET_DAILY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getDailyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 50) : null); }
-            case GET_MONTHLY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getMonthlyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 50) : null); }
+            case GET_DAILY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getDailyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 255) : null); }
+            case GET_MONTHLY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getMonthlyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 255) : null); }
             case GET_MY_REPORT -> { requireOnly(args, "period"); yield liveDataService.getMyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null); }
             case GET_APPLICABLE_POLICIES -> { requireOnly(args); yield liveDataService.getApplicablePolicies(); }
             case GET_ASSIGNED_LEARNERS -> { requireOnly(args); yield liveDataService.getAssignedLearners(); }

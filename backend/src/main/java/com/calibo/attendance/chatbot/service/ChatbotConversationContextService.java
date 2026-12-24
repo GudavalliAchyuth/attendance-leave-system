@@ -340,7 +340,6 @@ private String resolveLeaveApplication(
 
         if (containsAny(
                 text,
-                "how many",
                 "still pending",
                 "any pending",
                 "check again"
@@ -542,7 +541,9 @@ private String resolveLeaveApplication(
                 "leave history",
                 "attendance summary",
                 "attendance percentage",
-                "pending leave applications"
+                "pending leave applications",
+                "approved leave", "rejected leave", "cancelled leave", "canceled leave",
+                "how many batches", "academy activities", "current attendance policies"
         ) || text.startsWith("how to ")
         || text.startsWith("how do i apply")
         || text.startsWith("how can i apply")
