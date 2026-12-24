@@ -1,3 +1,6 @@
+import AttendanceProgressRing from '@/components/charts/AttendanceProgressRing';
+import useAttendanceTrend from '@/services/useAttendanceTrend';
+import ReportLearnerComparison from './ReportLearnerComparison';
 import {
   Alert,
   Box,
@@ -270,6 +273,10 @@ if (isAggregate) {
     : summary?.calculationComplete;
 
   const hasData = pieData.length > 0;
+  const { data: trend } = useAttendanceTrend();
+  const threshold = trend?.warningTarget;
+  const rawPercentage = isDaily ? report?.attendancePercentage : summary?.attendancePercentage;
+  const percentage = rawPercentage == null ? null : Number(rawPercentage);
 
   if (!report && !loading) {
     return null;
@@ -330,6 +337,12 @@ if (isAggregate) {
       </Box>
 
       {report && (isDaily || summary) && (
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(2, minmax(0, 1fr))' }, gap: 2 }}>
+        <Card sx={{ minWidth: 0 }}>
+          <CardContent>
+            <AttendanceProgressRing percentage={percentage} threshold={threshold} provisional={calculationComplete === false} />
+          </CardContent>
+        </Card>
         <Card sx={{ minWidth: 0 }}>
           <CardContent>
             <AttendanceRecordingCompletion
@@ -338,6 +351,7 @@ if (isAggregate) {
             />
           </CardContent>
         </Card>
+        </Box>
       )}
 
       {report && !isDaily && summary && (
@@ -459,7 +473,7 @@ if (isAggregate) {
                         maxBarSize={68}
                         data={chartData}
                         margin={{
-                          top: 28,
+                          top: 36,
                           right: 10,
                           bottom: 5,
                           left: 0,
@@ -467,6 +481,8 @@ if (isAggregate) {
                       >
                         <CartesianGrid
                           strokeDasharray="3 3"
+                          stroke="currentColor"
+                          strokeOpacity={0.12}
                         />
 
                         <XAxis
@@ -475,12 +491,14 @@ if (isAggregate) {
                             angle={-25}
                             textAnchor="end"
                             height={70}
-                            tick={{ fontSize: 10 }}
+                            tick={{ fontSize: 10, fill: 'currentColor' }}
                           />
 
                         <YAxis
                           allowDecimals={!isDaily}
-                          width={32}
+                          tick={{ fill: 'currentColor', fontSize: 12 }}
+                          domain={[0, (max) => max > 0 ? max * 1.2 : 1]}
+                          width={40}
                         />
 
                         <Tooltip content={<AttendanceChartTooltip total={chartTotal} />} />
@@ -501,11 +519,26 @@ if (isAggregate) {
                               fill={item.color}
                             />
                           ))}
-                          <LabelList dataKey="value" position="top" fontSize={11} fill="currentColor" formatter={(value) => Number(value) > 0 ? value : ""} />
+                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill="currentColor" formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </Box>
+                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(auto-fit, minmax(95px, 1fr))' }, gap: 1, mt: 1 }}>
+                    {chartData.map((item) => (
+                      <Stack key={item.name} spacing={0.5} sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1, minWidth: 0 }}>
+                        <Stack direction="row" spacing={0.75} alignItems="center">
+                          <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
+                          <Typography variant="caption">{item.name}</Typography>
+                        </Stack>
+                        <Typography variant="subtitle1" fontWeight={700}>{Number(item.value.toFixed(2))}</Typography>
+                        <Typography variant="caption" color="text.secondary">{share(item.value)}</Typography>
+                      </Stack>
+                    ))}
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                    Shares of {isDaily ? 'daily learner records' : 'equivalent working days'}, not the official attendance percentage.
+                  </Typography>
                 </Box>
               ) : (
                 <Alert severity="info">
@@ -564,7 +597,7 @@ if (isAggregate) {
                   </ResponsiveContainer>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center', mt: 1 }}>
-                  {pieData.map((item) => (
+                  {chartData.map((item) => (
                     <Stack key={item.name} direction="row" spacing={0.75} alignItems="center">
                       <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
                       <Typography variant="caption">{item.name}: {item.value} ({share(item.value)})</Typography>
@@ -581,6 +614,10 @@ if (isAggregate) {
             </CardContent>
           </Card>
         </Box>
+      )}
+
+      {isAggregate && report && (
+        <ReportLearnerComparison data={report.learners} threshold={threshold} />
       )}
 
       {isDaily &&

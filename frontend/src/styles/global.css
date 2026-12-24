@@ -131,3 +131,9 @@ video {
 .recharts-legend-item-text { color: var(--mui-palette-text-primary) !important; }
 .recharts-default-tooltip { background-color: var(--mui-palette-background-paper) !important; border-color: var(--mui-palette-divider) !important; color: var(--mui-palette-text-primary); }
 .recharts-tooltip-label { color: var(--mui-palette-text-primary); }
+
+/* Keep chart text legible without constraining the measured SVG size. */
+.recharts-responsive-container { color: var(--mui-palette-text-primary, inherit); }
+.recharts-cartesian-axis-tick-value { fill: var(--mui-palette-text-secondary, currentColor); }
+.recharts-legend-wrapper { overflow-wrap: anywhere; }
+.recharts-default-tooltip { white-space: normal !important; max-width: min(260px, calc(100vw - 32px)); }

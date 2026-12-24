@@ -1,3 +1,6 @@
+import BatchAttendanceDistribution from '@/components/charts/BatchAttendanceDistribution';
+import DailyAttendanceDonut from '@/components/charts/DailyAttendanceDonut';
+import BatchMarkingStatus from '@/components/charts/BatchMarkingStatus';
 import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
 import { ATTENDANCE_CHART_COLORS as COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
 import AttendanceChartTooltip from '@/components/charts/AttendanceChartTooltip';
@@ -39,8 +42,6 @@ import {
 import {
   BarChart,
   Bar,
-  PieChart,
-  Pie,
   Cell,
   CartesianGrid,
   XAxis,
@@ -163,34 +164,6 @@ export default function AdminDashboard() {
   const attendance = data?.attendanceSummary;
   const leave = data?.leaveSummary;
 
-  const todayAttendance = [
-    {
-      name: 'Present',
-      value: data?.todayPresent ?? 0,
-      color: COLORS.present,
-    },
-    {
-      name: 'Absent',
-      value: data?.todayAbsent ?? 0,
-      color: COLORS.absent,
-    },
-    {
-      name: 'Late',
-      value: data?.todayLate ?? 0,
-      color: COLORS.late,
-    },
-    {
-      name: 'On leave',
-      value: data?.todayOnLeave ?? 0,
-      color: COLORS.leave,
-    },
-    {
-      name: 'Pending',
-      value: data?.todayPending ?? 0,
-      color: COLORS.pending,
-    },
-  ];
-
   const monthlyAttendance = [
     {
       name: 'Present',
@@ -241,11 +214,6 @@ export default function AdminDashboard() {
       color: COLORS.cancelled,
     },
   ];
-
-  const totalToday = todayAttendance.reduce(
-    (total, item) => total + item.value,
-    0
-  );
 
   const totalMonthly = monthlyAttendance.reduce(
     (total, item) => total + item.value,
@@ -361,7 +329,6 @@ export default function AdminDashboard() {
         </Alert>
       )}
 
-      {data && <AttendanceTrendPanel revision={data.generatedAt} />}
 
       {/* Academy KPIs */}
 
@@ -481,17 +448,17 @@ export default function AdminDashboard() {
         />
 
         <KpiCard
-          title="Monthly Attendance Rate"
+          title="Today's Attendance Rate"
           value={
             data
               ? formatPercentage(
-                  attendance?.attendancePercentage
+                  data?.todayAttendanceSummary?.attendancePercentage
                 )
               : undefined
           }
           subtitle={
-            attendance
-              ? attendance.calculationComplete
+            data?.todayAttendanceSummary
+              ? data.todayAttendanceSummary.calculationComplete
                 ? 'Calculation complete'
                 : 'Provisional percentage'
               : undefined
@@ -524,91 +491,33 @@ export default function AdminDashboard() {
           </Alert>
         )}
 
-      {/* Attendance charts */}
+      {/* Daily operational analytics */}
+      <Box sx={chartGrid}>
+        <DailyAttendanceDonut
+          present={data?.todayPresent}
+          absent={data?.todayAbsent}
+          late={data?.todayLate}
+          onLeave={data?.todayOnLeave}
+          pending={data?.todayPending}
+          attendancePercentage={data?.todayAttendanceSummary?.attendancePercentage}
+          loading={loading && !data}
+          unavailable={Boolean(error && !data)}
+        />
+        <BatchMarkingStatus
+          batches={data?.batchOverviews ?? []}
+          loading={loading && !data}
+        />
+      </Box>
+
+      <BatchAttendanceDistribution
+        batches={data?.batchOverviews ?? []}
+        threshold={data?.warningTarget}
+        loading={loading && !data}
+      />
+
+      {data && <AttendanceTrendPanel revision={data.generatedAt} />}
 
       <Box sx={chartGrid}>
-        <ChartCard
-          title="Today's Attendance Distribution"
-          subtitle="Attendance status across eligible learners"
-        >
-          {totalToday > 0 ? (
-            <>
-              <Box sx={{ height: { xs: 240, sm: 270 }, minWidth: 0 }}>
-                <ResponsiveContainer
-                  width="100%"
-                  height="100%"
-                >
-                  <PieChart>
-                    <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize={20} fontWeight={600}>{totalToday}</text>
-                    <Pie
-                      data={todayAttendance}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius="48%"
-                      outerRadius="75%"
-                      paddingAngle={2}
-                      isAnimationActive={false}
-                    >
-                      {todayAttendance.map((item) => (
-                        <Cell
-                          key={item.name}
-                          fill={item.color}
-                        />
-                      ))}
-                    </Pie>
-
-                    <Tooltip content={<AttendanceChartTooltip total={totalToday} />} />
-                  </PieChart>
-                </ResponsiveContainer>
-              </Box>
-
-              <Stack spacing={1}>
-                {todayAttendance.map((item) => (
-                  <Stack
-                    key={item.name}
-                    direction="row"
-                    sx={{ alignItems: 'center' }}
-                    spacing={1}
-                  >
-                    <Box
-                      sx={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        backgroundColor: item.color,
-                      }}
-                    />
-
-                    <Typography
-                      variant="body2"
-                      sx={{ flexGrow: 1 }}
-                    >
-                      {item.name}
-                    </Typography>
-
-                    <Typography
-                      variant="body2"
-                      fontWeight={600}
-                    >
-                      {item.value} ({share(item.value, totalToday)})
-                    </Typography>
-                  </Stack>
-                ))}
-              </Stack>
-            </>
-          ) : (
-            <ChartEmpty
-              message={
-                loading
-                  ? 'Loading attendance...'
-                  : error && !data
-                    ? 'Attendance data unavailable.'
-                    : 'No eligible attendance records today.'
-              }
-            />
-          )}
-        </ChartCard>
-
         <ChartCard
           title="Monthly Attendance Summary"
           subtitle={
@@ -639,13 +548,13 @@ export default function AdminDashboard() {
 
                   <XAxis
                     dataKey="name"
-                    tick={{ fontSize: 11 }}
+                    tick={{ fontSize: 11, fill: 'currentColor' }}
                     interval={0}
                     angle={-25}
                     textAnchor="end"
                   />
 
-                  <YAxis allowDecimals={false} />
+                  <YAxis allowDecimals={false} tick={{ fill: 'currentColor' }} />
 
                   <Tooltip content={<AttendanceChartTooltip total={totalMonthly} />} />
 
@@ -703,11 +612,7 @@ export default function AdminDashboard() {
             </Typography>
           </Stack>
         </ChartCard>
-      </Box>
 
-      {/* Leave and batch summaries */}
-
-      <Box sx={chartGrid}>
         <ChartCard
           title="Leave Applications"
           subtitle="Current month leave application status"
@@ -736,13 +641,14 @@ export default function AdminDashboard() {
                   <XAxis
                     type="number"
                     allowDecimals={false}
+                    tick={{ fill: 'currentColor' }}
                   />
 
                   <YAxis
                     type="category"
                     dataKey="name"
                     width={85}
-                    tick={{ fontSize: 12 }}
+                    tick={{ fontSize: 12, fill: 'currentColor' }}
                   />
 
                   <Tooltip content={<AttendanceChartTooltip total={totalLeave} />} />
@@ -777,6 +683,9 @@ export default function AdminDashboard() {
           )}
         </ChartCard>
 
+      </Box>
+
+      <Box>
         <ChartCard
           title="Academy Operations"
           subtitle="Account and batch status overview"

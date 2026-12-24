@@ -61,7 +61,13 @@ public record AdminDashboardResponse(
 
         List<LeaveResponse> recentLeaveApplications,
 
-        Instant generatedAt
+        Instant generatedAt,
+
+        AttendanceSummaryResponse todayAttendanceSummary,
+
+        List<AdminBatchOverviewResponse> batchOverviews,
+
+        Integer warningTarget
 
 ) {
 
@@ -71,5 +77,72 @@ public record AdminDashboardResponse(
                 recentLeaveApplications == null
                         ? List.of()
                         : List.copyOf(recentLeaveApplications);
+
+        batchOverviews =
+                batchOverviews == null
+                        ? List.of()
+                        : List.copyOf(batchOverviews);
+    }
+
+    // Preserve compatibility with existing constructor callers.
+
+    public AdminDashboardResponse(
+            LocalDate dashboardDate,
+            long totalUsers,
+            long activeUsers,
+            long inactiveUsers,
+            long totalLearners,
+            long activeLearners,
+            long totalTrainers,
+            long activeTrainers,
+            long totalBatches,
+            long activeBatches,
+            long completedBatches,
+            long inactiveBatches,
+            long unassignedLearners,
+            long unassignedTrainers,
+            long todayEligibleLearners,
+            long todayPresent,
+            long todayAbsent,
+            long todayLate,
+            long todayOnLeave,
+            long todayPending,
+            long pendingLeaveApplications,
+            AttendanceSummaryResponse attendanceSummary,
+            LeaveSummaryResponse leaveSummary,
+            NotificationSummaryResponse notificationSummary,
+            List<LeaveResponse> recentLeaveApplications,
+            Instant generatedAt) {
+
+        this(
+                dashboardDate,
+                totalUsers,
+                activeUsers,
+                inactiveUsers,
+                totalLearners,
+                activeLearners,
+                totalTrainers,
+                activeTrainers,
+                totalBatches,
+                activeBatches,
+                completedBatches,
+                inactiveBatches,
+                unassignedLearners,
+                unassignedTrainers,
+                todayEligibleLearners,
+                todayPresent,
+                todayAbsent,
+                todayLate,
+                todayOnLeave,
+                todayPending,
+                pendingLeaveApplications,
+                attendanceSummary,
+                leaveSummary,
+                notificationSummary,
+                recentLeaveApplications,
+                generatedAt,
+                null,
+                List.of(),
+                null);
     }
 }
