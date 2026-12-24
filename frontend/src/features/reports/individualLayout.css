@@ -2,7 +2,7 @@
   container: individual / inline-size;
   min-width: 0;
 }
-@container individual (max-width: 1540px) {
+@container individual (max-width: 900px) {
   .individual-grid .MuiTableContainer-root {
     max-height: none;
     overflow: visible;
@@ -42,7 +42,7 @@
     font-size: .8rem;
     font-weight: 600;
     margin-bottom: 4px;
-    color: var(--mui-palette-text-secondary, #526173);
+    color: inherit;
   }
   .individual-grid tbody td[colspan],
   .individual-history tbody td[data-label="Remarks"] {
@@ -73,4 +73,9 @@
 .individual-grid tbody td[data-label="Attendance %"] .MuiTypography-root {
   white-space: nowrap;
   overflow-wrap: normal;
+}
+
+@container individual (min-width: 901px) {
+  .individual-grid .MuiTableContainer-root table { min-width: 0; width: 100%; }
+  .individual-grid .MuiTableCell-root { padding: 8px 6px; white-space: normal; overflow-wrap: anywhere; font-size: .78rem; }
 }

@@ -4,6 +4,7 @@ import {
   CardContent,
   Stack,
   Typography,
+  useTheme,
 } from '@mui/material';
 
 import { ResponsiveContainer } from 'recharts';
@@ -15,6 +16,7 @@ export default function ResponsiveChartCard({
   hasData = true,
   height = 260,
 }) {
+  const theme = useTheme();
   return (
     <Card sx={{ minWidth: 0, width: '100%', maxWidth: '100%' }}>
       <CardContent sx={{ minWidth: 0, p: { xs: 1.5, sm: 2 } }}>
@@ -37,11 +39,11 @@ export default function ResponsiveChartCard({
             height: hasData ? height : 120,
             color: 'text.primary',
             mt: 2,
-            '& .recharts-cartesian-axis-tick-value': {
-              fill: 'text.secondary',
+            '& .recharts-cartesian-axis-tick-value, & .recharts-cartesian-axis-tick-value tspan': {
+              fill: `${theme.palette.text.primary} !important`,
             },
             '& .recharts-legend-item-text': {
-              color: 'text.primary !important',
+              color: `${theme.palette.text.primary} !important`,
             },
           }}
         >

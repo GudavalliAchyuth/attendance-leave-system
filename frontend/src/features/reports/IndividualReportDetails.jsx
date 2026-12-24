@@ -73,7 +73,7 @@ export default function IndividualReportDetails({
       color: '#64748b',
     },
     {
-      title: 'Approved Leave Days',
+      title: 'Approved Leave Days in Period',
       value: leave?.approvedLeaveDays,
       icon: EventAvailableOutlined,
       color: '#0284c7',
@@ -148,13 +148,13 @@ export default function IndividualReportDetails({
                   variant="caption"
                   color="text.secondary"
                 >
-                  Report Period
+                  Selected Report Period
                 </Typography>
 
                 <Typography variant="body2">
-                  {report.fromDate}
+                  {report.fromDate || '—'}
                   {' to '}
-                  {report.toDate}
+                  {report.toDate || '—'}
                 </Typography>
               </Box>
 
