@@ -61,7 +61,7 @@ public class ChatbotIntentService {
         if (containsAny(text, "daily attendance report", "today s attendance report", "today attendance report", "daily report")) {
             return reportSelection(ChatbotToolName.GET_DAILY_REPORT, question);
         }
-        if (containsAny(text, "monthly attendance report", "monthly report", "average learner attendance", "weighted attendance", "attendance report for batch")) {
+        if (containsAny(text, "monthly attendance report", "monthly report", "average learner attendance", "weighted attendance", "attendance report for batch", "attendance report for an unassigned batch", "attendance report for an assigned batch")) {
             return reportSelection(ChatbotToolName.GET_MONTHLY_REPORT, question);
         }
 
@@ -224,6 +224,11 @@ public class ChatbotIntentService {
             // Role-scoped pending application counts
             // -------------------------------------
 
+            if (personal && containsAny(text, "how many", "count", "number of")
+                    && statusQuestion && !leaveTotals) {
+                return leaveApplications(question);
+            }
+
             if (pendingCount) {
 
                 return select(
@@ -287,7 +292,7 @@ public class ChatbotIntentService {
             }
         }
 
-        if (containsAny(text, "my assigned learners", "learners assigned to me", "my learners", "my batch roster")) {
+        if (containsAny(text, "my assigned learners", "learners assigned to me", "learners are assigned to me", "my learners", "my batch roster")) {
             return select(ChatbotToolName.GET_ASSIGNED_LEARNERS);
         }
         if (containsAny(text, "my calendar", "my monthly calendar")) {
@@ -479,7 +484,7 @@ public class ChatbotIntentService {
                 "active users",
                 "active batches",
                 "how many learners",
-                "how many trainers", "how many batches", "number of batches", "batch count"
+                "how many trainers", "how many users", "how many batches", "number of batches", "batch count"
         )) {
 
             return select(

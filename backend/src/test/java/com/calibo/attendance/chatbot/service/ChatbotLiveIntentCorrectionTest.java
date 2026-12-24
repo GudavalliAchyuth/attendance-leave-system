@@ -32,4 +32,16 @@ class ChatbotLiveIntentCorrectionTest {
         assertEquals("ai ml batch", selected.arguments().get("batchCode"));
         assertEquals("2026-12-21", selected.arguments().get("period"));
     }
+    @Test void learnerCountOverridesBatchContext() {
+        var registry = mock(ChatbotToolRegistry.class);
+        when(registry.isAllowed(ChatbotToolName.GET_MY_BATCHES)).thenReturn(true);
+        var context = new ChatbotConversationContextService(registry);
+        assertEquals(ChatbotToolName.GET_ASSIGNED_LEARNERS, intent.identifyIntent(context.resolveQuestion("How many learners are assigned to me?", "GET_MY_BATCHES")).toolName());
+    }
+    @Test void academyUserCount() {
+        assertEquals(ChatbotToolName.GET_ACADEMY_OVERVIEW, intent.identifyIntent("How many users are there in the entire academy?").toolName());
+    }
+    @Test void personalPendingCount() {
+        assertEquals(ChatbotToolName.GET_MY_LEAVE_APPLICATIONS, intent.identifyIntent("How many pending leaves do I have?").toolName());
+    }
 }

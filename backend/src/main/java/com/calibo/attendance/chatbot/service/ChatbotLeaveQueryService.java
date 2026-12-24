@@ -297,7 +297,10 @@ if (reviewDateSearch) {
                 || text.startsWith("list ")
                 || text.startsWith("display ")
                 || text.startsWith("find ")
-                || text.startsWith("get ");
+                || text.startsWith("get ")
+                || text.startsWith("how many ")
+                || text.startsWith("count ")
+                || text.startsWith("number of ");
 
         if (!listRequest) {
 

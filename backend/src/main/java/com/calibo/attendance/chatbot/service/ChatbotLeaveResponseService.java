@@ -133,6 +133,14 @@ public class ChatbotLeaveResponseService {
                     + "leave applications yet.";
         }
 
+        if (startsWithAny(text, "how many ", "count ", "number of ")
+                && data.get("filterStatus") != null
+                && data.get("totalApplications") instanceof Number count) {
+            return "You have " + count.longValue() + " "
+                    + data.get("filterStatus").toString().toLowerCase(Locale.ROOT)
+                    + " leave application(s)." + yearNote;
+        }
+
         if (needsList(text, data, applications.size())) {
 
             return historyMessage(
