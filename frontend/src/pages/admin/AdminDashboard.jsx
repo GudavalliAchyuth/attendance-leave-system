@@ -1,3 +1,6 @@
+import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
+import { ATTENDANCE_CHART_COLORS as COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
+import AttendanceChartTooltip from '@/components/charts/AttendanceChartTooltip';
 import useDashboard from '@/services/useDashboard';
 
 import {
@@ -53,14 +56,6 @@ import KpiCard from '@/components/common/KpiCard';
 import dashboardService from '@/services/dashboardService';
 import { useAuth } from '@/context/AuthContext';
 
-const COLORS = {
-  present: '#16a34a',
-  absent: '#dc2626',
-  late: '#d97706',
-  leave: '#0284c7',
-  pending: '#94a3b8',
-  cancelled: '#64748b',
-};
 
 const leaveStatusColors = {
   APPROVED: 'success',
@@ -262,7 +257,7 @@ export default function AdminDashboard() {
     0
   );
 
-  const share = (value, total) => total > 0 ? `${(Number(value) / total * 100).toFixed(1)}%` : "0.0%";
+  const share = formatDistributionPercentage;
 
   const recentLeaves =
     data?.recentLeaveApplications ?? [];
@@ -365,6 +360,8 @@ export default function AdminDashboard() {
           {data && ' Previously loaded data is displayed.'}
         </Alert>
       )}
+
+      {data && <AttendanceTrendPanel revision={data.generatedAt} />}
 
       {/* Academy KPIs */}
 
@@ -560,7 +557,7 @@ export default function AdminDashboard() {
                       ))}
                     </Pie>
 
-                    <Tooltip />
+                    <Tooltip content={<AttendanceChartTooltip total={totalToday} />} />
                   </PieChart>
                 </ResponsiveContainer>
               </Box>
@@ -593,7 +590,7 @@ export default function AdminDashboard() {
                       variant="body2"
                       fontWeight={600}
                     >
-                      {item.value}
+                      {item.value} ({share(item.value, totalToday)})
                     </Typography>
                   </Stack>
                 ))}
@@ -650,7 +647,7 @@ export default function AdminDashboard() {
 
                   <YAxis allowDecimals={false} />
 
-                  <Tooltip />
+                  <Tooltip content={<AttendanceChartTooltip total={totalMonthly} />} />
 
                   <Bar
                     dataKey="value"
@@ -748,7 +745,7 @@ export default function AdminDashboard() {
                     tick={{ fontSize: 12 }}
                   />
 
-                  <Tooltip />
+                  <Tooltip content={<AttendanceChartTooltip total={totalLeave} />} />
 
                   <Bar
                     dataKey="value"

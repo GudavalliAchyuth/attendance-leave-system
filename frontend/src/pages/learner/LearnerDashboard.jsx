@@ -1,3 +1,5 @@
+import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
+import { ATTENDANCE_CHART_COLORS as COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
 import useDashboard from '@/services/useDashboard';
 
 import {
@@ -104,7 +106,7 @@ function AttendanceDistribution({ items }) {
               {name}
             </Typography>
             <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 600 }}>
-              {value} {value === 1 ? 'day' : 'days'}
+              {value} {value === 1 ? 'day' : 'days'} ({formatDistributionPercentage(value, items.reduce((sum, item) => sum + item.value, 0))})
             </Typography>
           </Box>
         ))}
@@ -142,13 +144,13 @@ export default function LearnerDashboard() {
       title: 'Present Days',
       value: summary?.presentDays,
       icon: CheckCircleOutlined,
-      color: '#16a34a',
+      color: COLORS.present,
     },
     {
       title: 'Absent Days',
       value: summary?.absentDays,
       icon: FactCheckOutlined,
-      color: '#dc2626',
+      color: COLORS.absent,
     },
     {
       title: 'Late Days',
@@ -160,7 +162,7 @@ export default function LearnerDashboard() {
       title: 'Approved Leave Days',
       value: summary?.approvedLeaveDays,
       icon: EventAvailableOutlined,
-      color: '#0284c7',
+      color: COLORS.leave,
     },
     {
       title: 'Pending Leave Applications',
@@ -186,22 +188,22 @@ export default function LearnerDashboard() {
     {
       name: 'Attended',
       value: Number(summary?.attendedDays ?? 0),
-      color: '#16a34a',
+      color: COLORS.present,
     },
     {
       name: 'Absent',
       value: Number(summary?.absentEquivalentDays ?? 0),
-      color: '#dc2626',
+      color: COLORS.absent,
     },
     {
       name: 'Approved Leave',
       value: Number(summary?.approvedLeaveDays ?? 0),
-      color: '#0284c7',
+      color: COLORS.leave,
     },
     {
       name: 'Pending',
       value: Number(summary?.pendingEquivalentDays ?? 0),
-      color: '#94a3b8',
+      color: COLORS.pending,
     },
   ].filter((item) => item.value > 0);
 
@@ -262,6 +264,8 @@ export default function LearnerDashboard() {
       />
 
       {loading && <LinearProgress />}
+
+      {data && <AttendanceTrendPanel revision={data.generatedAt} showRecovery />}
 
       {warnings === null && <Alert severity="info">Attendance warnings unavailable. Refresh to retry.</Alert>}
 

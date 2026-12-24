@@ -50,7 +50,7 @@ export default function AssignmentFormDialog({
   );
 
   const [assignedTo, setAssignedTo] = useState(
-    mode === 'end'
+    mode === 'editEnd' ? (assignment?.assignedTo || '') : mode === 'end'
       ? (
           assignment?.assignedFrom > today
             ? assignment.assignedFrom
@@ -58,6 +58,10 @@ export default function AssignmentFormDialog({
         )
       : batch.endDate || ''
   );
+
+  const extending = mode === 'editEnd' && Boolean(assignment?.assignedTo) &&
+    assignedTo > assignment.assignedTo;
+  const endDateUnchanged = mode === 'editEnd' && assignedTo === (assignment?.assignedTo || '');
 
   const [transferDate, setTransferDate] = useState(tomorrow);
 
@@ -174,6 +178,18 @@ export default function AssignmentFormDialog({
       }
     }
 
+    if (mode === 'editEnd') {
+      if (batch.status === 'COMPLETED' || (assignment.assignedTo && assignment.assignedTo < today)) {
+        return 'This assignment cannot be edited.';
+      }
+      if (!assignedTo || endDateUnchanged) return 'Choose a different end date.';
+      if (assignedTo < today || assignedTo < assignment.assignedFrom ||
+          (batch.endDate && assignedTo > batch.endDate)) {
+        return 'Choose an end date within the batch schedule, on or after today and the assignment start.';
+      }
+      if (extending && batch.status !== 'ACTIVE') return 'Only active batches allow extensions.';
+    }
+
     if (mode === 'extend') {
       if (batch.status !== 'ACTIVE' || !assignment.assignedTo ||
           assignment.assignedTo < today || !assignedTo ||
@@ -260,7 +276,7 @@ export default function AssignmentFormDialog({
         onSaved('Learner transferred successfully.');
       }
 
-      if (mode === 'extend') {
+      if (mode === 'extend' || extending) {
         if (isLearner) {
           await assignmentService.extendLearnerAssignment(assignment.id, assignedTo);
         } else {
@@ -269,7 +285,7 @@ export default function AssignmentFormDialog({
         onSaved('Assignment extended successfully.');
       }
 
-      if (mode === 'end') {
+      if (mode === 'end' || (mode === 'editEnd' && !extending)) {
         if (isLearner) {
           await assignmentService.endLearnerAssignment(
             assignment.id,
@@ -292,7 +308,7 @@ export default function AssignmentFormDialog({
   }
 
   const title =
-    mode === 'transfer'
+    mode === 'editEnd' ? 'Edit Batch End Date' : mode === 'transfer'
       ? 'Transfer Learner'
       : mode === 'end'
         ? `Set last day in batch for ${roleName}`
@@ -458,6 +474,30 @@ export default function AssignmentFormDialog({
               </>
             )}
 
+            {mode === 'editEnd' && (
+              <>
+                <Typography>Current end date: {assignment.assignedTo || 'Open-ended'}</Typography>
+                <TextField
+                  label="New assignment end date"
+                  type="date"
+                  value={assignedTo}
+                  onChange={(event) => setAssignedTo(event.target.value)}
+                  required
+                  disabled={saving}
+                  slotProps={{ inputLabel: { shrink: true }, htmlInput: {
+                    min: assignment.assignedFrom > today ? assignment.assignedFrom : today,
+                    max: (batch.status === 'ACTIVE' ? batch.endDate : assignment.assignedTo || batch.endDate) || undefined,
+                  } }}
+                />
+                <Alert severity={extending || endDateUnchanged ? 'info' : 'warning'}>
+                  {endDateUnchanged ? 'Choose a different end date.' : extending
+                    ? 'This extends only this person’s assignment.'
+                    : 'This sets the last day in this batch for this person.'}
+                  {' Existing records are not deleted.'}
+                </Alert>
+              </>
+            )}
+
             {mode === 'extend' && (
               <>
                 <Typography>Current end date: {assignment.assignedTo}</Typography>
@@ -528,14 +568,14 @@ export default function AssignmentFormDialog({
             type="submit"
             variant="contained"
             color={mode === 'end' ? 'error' : 'primary'}
-            disabled={saving}
+            disabled={saving || endDateUnchanged}
             startIcon={
               saving
                 ? <CircularProgress size={18} color="inherit" />
                 : undefined
             }
           >
-            {saving ? 'Processing...' : title}
+            {saving ? 'Processing...' : mode === 'editEnd' ? 'Save end date' : title}
           </Button>
         </DialogActions>
       </form>
