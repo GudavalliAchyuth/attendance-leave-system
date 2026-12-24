@@ -87,4 +87,37 @@ public interface BatchRepository
             @Param("toDate") LocalDate toDate);
 
     java.util.List<Batch> findByBatchCodeIn(java.util.Collection<String> codes);
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM learner_batches
+                WHERE batch_id = :batchId
+                  AND (assigned_to IS NULL OR assigned_to > :endDate)
+                UNION ALL
+                SELECT 1 FROM trainer_batches
+                WHERE batch_id = :batchId
+                  AND (assigned_to IS NULL OR assigned_to > :endDate)
+            )
+            """, nativeQuery = true)
+    boolean hasAssignmentsBeyondEnd(@Param("batchId") Long batchId,
+                                    @Param("endDate") LocalDate endDate);
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1 FROM attendance
+                WHERE batch_id = :batchId AND attendance_date > :endDate
+                UNION ALL
+                SELECT 1 FROM holidays
+                WHERE batch_id = :batchId AND holiday_date > :endDate
+                UNION ALL
+                SELECT 1 FROM leave_applications l
+                JOIN learner_batches a ON a.learner_id = l.learner_id
+                WHERE a.batch_id = :batchId
+                  AND l.status IN ('PENDING', 'APPROVED')
+                  AND l.to_date > :endDate
+                  AND l.to_date >= a.assigned_from
+                  AND (a.assigned_to IS NULL OR l.from_date <= a.assigned_to)
+            )
+            """, nativeQuery = true)
+    boolean hasRecordsBeyondEnd(@Param("batchId") Long batchId,
+                                @Param("endDate") LocalDate endDate);
 }

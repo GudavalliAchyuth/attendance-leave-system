@@ -1,6 +1,9 @@
 package com.calibo.attendance.assignment.service;
 
 import com.calibo.attendance.assignment.dto.*;
+import com.calibo.attendance.chatbot.activity.ActivityTrackingService;
+import com.calibo.attendance.chatbot.activity.ActivityEventType;
+import com.calibo.attendance.chatbot.activity.ActivityModule;
 import com.calibo.attendance.assignment.entity.LearnerBatch;
 import com.calibo.attendance.assignment.entity.TrainerBatch;
 import com.calibo.attendance.notification.service.NotificationEventService;
@@ -36,6 +39,9 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class AssignmentService {
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private final LearnerBatchRepository learnerBatchRepository;
     private final TrainerBatchRepository trainerBatchRepository;
     private final LearnerRepository learnerRepository;
@@ -47,6 +53,7 @@ public class AssignmentService {
     private final ResourceAuthorizationService resourceAuthorizationService;
     private final SystemSettingsReader settingsReader;
     private final NotificationEventService notificationEventService;
+    private final ActivityTrackingService activityTrackingService;
 
     public AssignmentService(
             LearnerBatchRepository learnerBatchRepository,
@@ -59,7 +66,8 @@ public class AssignmentService {
             AuthorizationService authorizationService,
             ResourceAuthorizationService resourceAuthorizationService,
             SystemSettingsReader settingsReader,
-            NotificationEventService notificationEventService) {
+            NotificationEventService notificationEventService,
+            ActivityTrackingService activityTrackingService) {
 
         this.learnerBatchRepository = learnerBatchRepository;
         this.trainerBatchRepository = trainerBatchRepository;
@@ -72,6 +80,7 @@ public class AssignmentService {
         this.resourceAuthorizationService = resourceAuthorizationService;
         this.settingsReader = settingsReader;
         this.notificationEventService = notificationEventService;
+        this.activityTrackingService = activityTrackingService;
     }
 
     @Transactional
@@ -574,6 +583,77 @@ public class AssignmentService {
                 .map(assignment ->
                         assignmentMapper.toTrainerResponse(
                                 assignment, referenceDate));
+    }
+
+    // Explicit extension only; never alter the original assignment start.
+    @Transactional
+    public LearnerAssignmentResponse extendLearnerAssignment(Long id, EndAssignmentRequest request) {
+        authorizationService.requireAdmin();
+        authorizationService.requirePermission(Permission.ASSIGNMENT_UPDATE);
+        LearnerBatch initial = learnerBatchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Learner assignment not found"));
+        Learner learner = learnerRepository.findByIdForUpdate(initial.getLearner().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Learner not found"));
+        Batch batch = findBatchForUpdate(initial.getBatch().getId());
+        entityManager.refresh(initial, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        validateExtension(batch, initial.getAssignedFrom(), initial.getAssignedTo(), request.assignedTo());
+        if (!learner.getUser().isActive()) throw new BusinessRuleException("Learner account is inactive");
+        if (learnerBatchRepository.findOverlappingAssignments(learner.getId(),
+                initial.getAssignedTo().plusDays(1), request.assignedTo()).stream()
+                .anyMatch(other -> !other.getId().equals(id))) {
+            throw new ConflictException("Learner already has an overlapping assignment");
+        }
+        LocalDate oldEnd = initial.getAssignedTo();
+        initial.setAssignedTo(request.assignedTo());
+        LearnerBatch saved = learnerBatchRepository.saveAndFlush(initial);
+        activityTrackingService.recordForUser(authorizationService.getCurrentUser().userId(),
+                learner.getUser().getId(), ActivityEventType.LEARNER_ASSIGNMENT_EXTENDED,
+                ActivityModule.ASSIGNMENT, "LEARNER_BATCH", id, "Assignment extended",
+                "Assignment end date changed from " + oldEnd + " to " + request.assignedTo());
+        notificationEventService.onAssignmentExtended(learner.getUser(), batch.getBatchName(),
+                oldEnd, request.assignedTo());
+        return assignmentMapper.toLearnerResponse(saved, today());
+    }
+
+    @Transactional
+    public TrainerAssignmentResponse extendTrainerAssignment(Long id, EndAssignmentRequest request) {
+        authorizationService.requireAdmin();
+        authorizationService.requirePermission(Permission.ASSIGNMENT_UPDATE);
+        boolean multiple = settingsReader.lockMultipleTrainerPolicy();
+        TrainerBatch initial = trainerBatchRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Trainer assignment not found"));
+        Trainer trainer = trainerRepository.findByIdForUpdate(initial.getTrainer().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Trainer not found"));
+        Batch batch = findBatchForUpdate(initial.getBatch().getId());
+        entityManager.refresh(initial, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        validateExtension(batch, initial.getAssignedFrom(), initial.getAssignedTo(), request.assignedTo());
+        if (!trainer.getUser().isActive()) throw new BusinessRuleException("Trainer account is inactive");
+        if (trainerBatchRepository.findOverlappingBatchAssignments(batch.getId(),
+                initial.getAssignedTo().plusDays(1), request.assignedTo()).stream()
+                .anyMatch(other -> !other.getId().equals(id) &&
+                        (!multiple || other.getTrainer().getId().equals(trainer.getId())))) {
+            throw new ConflictException("Trainer assignment conflicts with existing assignments or policy");
+        }
+        LocalDate oldEnd = initial.getAssignedTo();
+        initial.setAssignedTo(request.assignedTo());
+        TrainerBatch saved = trainerBatchRepository.saveAndFlush(initial);
+        activityTrackingService.recordForUser(authorizationService.getCurrentUser().userId(),
+                trainer.getUser().getId(), ActivityEventType.TRAINER_ASSIGNMENT_EXTENDED,
+                ActivityModule.ASSIGNMENT, "TRAINER_BATCH", id, "Assignment extended",
+                "Assignment end date changed from " + oldEnd + " to " + request.assignedTo());
+        notificationEventService.onAssignmentExtended(trainer.getUser(), batch.getBatchName(),
+                oldEnd, request.assignedTo());
+        return assignmentMapper.toTrainerResponse(saved, today());
+    }
+
+    private void validateExtension(Batch batch, LocalDate from, LocalDate oldEnd, LocalDate newEnd) {
+        if (oldEnd == null || newEnd == null || !newEnd.isAfter(oldEnd)) {
+            throw new BusinessRuleException("New assignment end date must be later than the existing end date");
+        }
+        if (oldEnd.isBefore(today())) {
+            throw new BusinessRuleException("Expired assignments cannot be extended retrospectively");
+        }
+        validateAssignmentDates(batch, from, newEnd);
     }
 
     private void validateTerminationDate(

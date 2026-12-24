@@ -7,6 +7,10 @@ import com.calibo.attendance.auth.authorization.model.Permission;
 import com.calibo.attendance.auth.authorization.service.AuthorizationService;
 import com.calibo.attendance.auth.authorization.service.ResourceAuthorizationService;
 import com.calibo.attendance.batch.dto.*;
+import com.calibo.attendance.notification.service.NotificationEventService;
+import com.calibo.attendance.chatbot.activity.ActivityTrackingService;
+import com.calibo.attendance.chatbot.activity.ActivityEventType;
+import com.calibo.attendance.chatbot.activity.ActivityModule;
 import com.calibo.attendance.batch.entity.Batch;
 import com.calibo.attendance.batch.mapper.BatchMapper;
 import com.calibo.attendance.batch.repository.BatchRepository;
@@ -42,6 +46,8 @@ public class BatchService {
     private final AuthorizationService authorizationService;
     private final ResourceAuthorizationService resourceAuthorizationService;
     private final SystemSettingsReader settingsReader;
+    private final ActivityTrackingService activityTrackingService;
+    private final NotificationEventService notificationEventService;
 
     public BatchService(
             BatchRepository batchRepository,
@@ -52,7 +58,9 @@ public class BatchService {
             TrainerMapper trainerMapper,
             AuthorizationService authorizationService,
             ResourceAuthorizationService resourceAuthorizationService,
-            SystemSettingsReader settingsReader) {
+            SystemSettingsReader settingsReader,
+            ActivityTrackingService activityTrackingService,
+            NotificationEventService notificationEventService) {
 
         this.batchRepository = batchRepository;
         this.learnerBatchRepository = learnerBatchRepository;
@@ -63,6 +71,8 @@ public class BatchService {
         this.authorizationService = authorizationService;
         this.resourceAuthorizationService = resourceAuthorizationService;
         this.settingsReader = settingsReader;
+        this.activityTrackingService = activityTrackingService;
+        this.notificationEventService = notificationEventService;
     }
 
     @Transactional
@@ -210,21 +220,31 @@ public class BatchService {
                 batchMapper.toWorkingDaysArray(
                         request.workingDays());
 
-        boolean scheduleChanged =
-                !batch.getStartDate().equals(
-                        request.startDate())
-                || !batch.getEndDate().equals(
-                        request.endDate())
-                || !Arrays.equals(
-                        batch.getWorkingDays(),
-                        workingDays);
+        LocalDate previousEnd = batch.getEndDate();
+        boolean endChanged = !previousEnd.equals(request.endDate());
+        boolean otherScheduleChanged = !batch.getStartDate().equals(request.startDate())
+                || !Arrays.equals(batch.getWorkingDays(), workingDays);
 
-        if (scheduleChanged
-                && hasAssignments(batchId)) {
-
+        if ((endChanged || otherScheduleChanged)
+                && batch.getStatus() == BatchStatus.COMPLETED) {
+            throw new BusinessRuleException("A completed batch schedule cannot be changed");
+        }
+        if (otherScheduleChanged && hasAssignments(batchId)) {
             throw new BusinessRuleException(
-                    "Batch schedule cannot be changed "
-                    + "after assignments have been created");
+                    "Start date and working days cannot be changed after assignments exist");
+        }
+        if (endChanged && request.endDate().isBefore(previousEnd)) {
+            if (request.endDate().isBefore(today()) && hasAssignments(batchId)) {
+                throw new BusinessRuleException("Cannot shorten an assigned batch into the past");
+            }
+            if (batchRepository.hasAssignmentsBeyondEnd(batchId, request.endDate())) {
+                throw new BusinessRuleException(
+                        "Adjust conflicting assignment end dates before shortening the batch");
+            }
+            if (batchRepository.hasRecordsBeyondEnd(batchId, request.endDate())) {
+                throw new BusinessRuleException(
+                        "Cannot shorten the batch beyond existing attendance, leave or holiday records");
+            }
         }
 
         batch.setBatchCode(code);
@@ -239,8 +259,17 @@ public class BatchService {
 
         batch.setWorkingDays(workingDays);
 
-        return toResponse(
-                batchRepository.saveAndFlush(batch));
+        Batch saved = batchRepository.saveAndFlush(batch);
+        if (endChanged) {
+            activityTrackingService.recordSystemActivity(
+                    authorizationService.getCurrentUser().userId(),
+                    ActivityEventType.BATCH_UPDATED, ActivityModule.BATCH,
+                    "BATCH", batchId, "Batch end date changed",
+                    "Batch end date changed from " + previousEnd + " to " + request.endDate());
+            notificationEventService.onBatchScheduleChanged(batchId, saved.getBatchName(),
+                    previousEnd, request.endDate());
+        }
+        return toResponse(saved);
     }
 
     @Transactional

@@ -174,6 +174,14 @@ export default function AssignmentFormDialog({
       }
     }
 
+    if (mode === 'extend') {
+      if (batch.status !== 'ACTIVE' || !assignment.assignedTo ||
+          assignment.assignedTo < today || !assignedTo ||
+          assignedTo <= assignment.assignedTo || assignedTo > batch.endDate) {
+        return 'Choose a later end date within the active batch schedule.';
+      }
+    }
+
     if (mode === 'end') {
       if (!assignedTo) {
         return 'End date is required.';
@@ -252,6 +260,15 @@ export default function AssignmentFormDialog({
         onSaved('Learner transferred successfully.');
       }
 
+      if (mode === 'extend') {
+        if (isLearner) {
+          await assignmentService.extendLearnerAssignment(assignment.id, assignedTo);
+        } else {
+          await assignmentService.extendTrainerAssignment(assignment.id, assignedTo);
+        }
+        onSaved('Assignment extended successfully.');
+      }
+
       if (mode === 'end') {
         if (isLearner) {
           await assignmentService.endLearnerAssignment(
@@ -279,7 +296,7 @@ export default function AssignmentFormDialog({
       ? 'Transfer Learner'
       : mode === 'end'
         ? `Set last day in batch for ${roleName}`
-        : `Add ${roleName}`;
+        : mode === 'extend' ? `Extend ${roleName} Assignment` : `Add ${roleName}`;
 
   const person = isLearner
     ? assignment?.learner
@@ -437,6 +454,27 @@ export default function AssignmentFormDialog({
                   Membership in the previous batch ends one day
                   before the transfer date. Historical
                   attendance records are preserved.
+                </Alert>
+              </>
+            )}
+
+            {mode === 'extend' && (
+              <>
+                <Typography>Current end date: {assignment.assignedTo}</Typography>
+                <TextField
+                  label="New assignment end date"
+                  type="date"
+                  value={assignedTo}
+                  onChange={(event) => setAssignedTo(event.target.value)}
+                  required
+                  disabled={saving}
+                  slotProps={{ inputLabel: { shrink: true }, htmlInput: {
+                    min: dayjs(assignment.assignedTo).add(1, 'day').format('YYYY-MM-DD'),
+                    max: batch.endDate,
+                  } }}
+                />
+                <Alert severity="info">
+                  Confirm the new end date for this person only. Existing records and other assignments remain unchanged.
                 </Alert>
               </>
             )}

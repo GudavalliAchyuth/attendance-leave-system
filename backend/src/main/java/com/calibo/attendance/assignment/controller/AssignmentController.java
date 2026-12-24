@@ -96,6 +96,22 @@ public class AssignmentController {
                 assignmentService.transferLearner(request));
     }
 
+    @PatchMapping("/learners/{assignmentId}/extend")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<LearnerAssignmentResponse> extendLearnerAssignment(
+            @PathVariable Long assignmentId, @Valid @RequestBody EndAssignmentRequest request) {
+        return ApiResponse.success("Learner assignment extended successfully",
+                assignmentService.extendLearnerAssignment(assignmentId, request));
+    }
+
+    @PatchMapping("/trainers/{assignmentId}/extend")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<TrainerAssignmentResponse> extendTrainerAssignment(
+            @PathVariable Long assignmentId, @Valid @RequestBody EndAssignmentRequest request) {
+        return ApiResponse.success("Trainer assignment extended successfully",
+                assignmentService.extendTrainerAssignment(assignmentId, request));
+    }
+
     @PatchMapping("/learners/{assignmentId}/end")
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<LearnerAssignmentResponse> endLearnerAssignment(

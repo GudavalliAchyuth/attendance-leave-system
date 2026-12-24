@@ -103,6 +103,18 @@ export const assignmentService = {
     return unwrapResponse(response);
   },
 
+  async extendLearnerAssignment(assignmentId, assignedTo) {
+    return unwrapResponse(await apiClient.patch(
+      `/assignments/learners/${assignmentId}/extend`, { assignedTo }
+    ));
+  },
+
+  async extendTrainerAssignment(assignmentId, assignedTo) {
+    return unwrapResponse(await apiClient.patch(
+      `/assignments/trainers/${assignmentId}/extend`, { assignedTo }
+    ));
+  },
+
   async getLearnerHistory(
     learnerId,
     params = {},
