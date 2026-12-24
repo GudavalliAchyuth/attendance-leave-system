@@ -1,7 +1,9 @@
 import {
+  Alert,
   Box,
   Card,
   CardContent,
+  Chip,
   Stack,
   Typography,
   Tooltip,
@@ -77,16 +79,30 @@ export default function BatchAttendanceDistribution({
   });
 
   const maxTotal = Math.max(
-    1,
-    ...rows.map((row) => row.total)
+  0,
+  ...rows.map((row) => row.total)
+);
+
+const hasRecords = maxTotal > 0;
+
+const allHolidays =
+  rows.length > 0 &&
+  rows.every((row) => row.holiday === true);
+
+const allNonWorking =
+  rows.length > 0 &&
+  rows.every(
+    (row) =>
+      row.holiday === true ||
+      row.workingDay === false
   );
 
-  const hasTarget = isPercentage(threshold);
+const hasTarget = isPercentage(threshold);
 
   return (
     <Card sx={{ minWidth: 0 }}>
       <CardContent>
-        <Stack spacing={3}>
+        <Stack spacing={2}>
           <Box>
             <Typography variant="h6" fontWeight={600}>
               {title}
@@ -111,7 +127,23 @@ export default function BatchAttendanceDistribution({
                 : 'No batch attendance data available.'}
             </Typography>
           )}
+            {rows.length > 0 && !hasRecords && (
+  <Alert severity="info">
+    <Typography variant="body2" fontWeight={600}>
+      {allNonWorking
+        ? 'No attendance required today'
+        : 'No attendance records available'}
+    </Typography>
 
+    <Typography variant="caption">
+      {allHolidays
+        ? 'All displayed batches are observing a holiday.'
+        : allNonWorking
+          ? 'All displayed batches are on a non-working day.'
+          : 'No attendance records are available for the displayed batches.'}
+    </Typography>
+  </Alert>
+)}
           {rows.map((row) => {
             const percentage = row.attendancePercentage;
             const valid = isPercentage(percentage);
@@ -152,22 +184,22 @@ export default function BatchAttendanceDistribution({
                       variant="caption"
                       color="text.secondary"
                     >
-                      {row.batch?.batchCode ?? '—'}
-                      {' · '}
-                      {row.total} attendance records
+                      {row.batch?.batchCode ?? 'ΓÇö'}
+
+                      {row.total > 0 &&
+                        ` ┬╖ ${row.total} attendance ${
+                            row.total === 1 ? 'record' : 'records'
+                            }`}
                     </Typography>
                   </Box>
 
-                  <Typography
-                    variant="h6"
-                    fontWeight={700}
-                    color={percentageColor}
-                    sx={{ flexShrink: 0 }}
-                  >
-                    {valid
-                      ? `${percentage.toFixed(2)}%`
-                      : 'N/A'}
-                  </Typography>
+                  {row.total === 0 && (row.holiday || row.workingDay === false) ? (
+                    <Chip label={row.holiday ? 'Holiday' : 'Non-working day'} color={row.holiday ? 'info' : 'default'} variant="outlined" size="small" />
+                  ) : (
+                    <Typography variant="h6" fontWeight={700} color={percentageColor} sx={{ flexShrink: 0 }}>
+                      {valid ? `${percentage.toFixed(2)}%` : 'N/A'}
+                    </Typography>
+                  )}
                 </Box>
 
                 {row.total > 0 ? (
@@ -222,18 +254,14 @@ export default function BatchAttendanceDistribution({
                       ))}
                   </Box>
                 ) : (
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                  >
-                    {row.holiday
-                      ? 'Holiday'
-                      : row.workingDay === false
-                        ? 'Non-working day'
-                        : 'No attendance records available'}
-                  </Typography>
+                  !row.holiday && row.workingDay !== false && hasRecords && (
+                    <Typography variant="caption" color="text.secondary">
+                      No attendance records available
+                    </Typography>
+                  )
                 )}
 
+                {row.total > 0 && (
                 <Stack
                   direction="row"
                   spacing={1.5}
@@ -250,6 +278,7 @@ export default function BatchAttendanceDistribution({
                     </Typography>
                   ))}
                 </Stack>
+                )}
 
                 {getCount(row.halfDayLeaveCount) > 0 && (
                   <Typography
@@ -266,14 +295,14 @@ export default function BatchAttendanceDistribution({
                     variant="caption"
                     color="warning.main"
                   >
-                    Provisional — pending attendance
+                    Provisional ΓÇö pending attendance
                   </Typography>
                 )}
               </Stack>
             );
           })}
 
-          {rows.length > 0 && (
+          {hasRecords && (
             <Box
               sx={{
                 display: 'flex',
@@ -294,11 +323,12 @@ export default function BatchAttendanceDistribution({
                 variant="caption"
                 color="text.secondary"
               >
-                {maxTotal} records
+                {maxTotal} {maxTotal === 1 ? 'record' : 'records'}
               </Typography>
             </Box>
           )}
 
+          {hasRecords && (
           <Stack
             direction="row"
             spacing={2}
@@ -331,8 +361,9 @@ export default function BatchAttendanceDistribution({
               </Stack>
             ))}
           </Stack>
+          )}
 
-          {hasTarget && (
+          {hasTarget && hasRecords && (
             <Typography
               variant="caption"
               color="text.secondary"
