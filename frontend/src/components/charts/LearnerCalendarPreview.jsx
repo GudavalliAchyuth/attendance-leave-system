@@ -25,10 +25,10 @@ function statusOf(day) {
   if (!day.workingDay) return 'NON_WORKING';
   if (day.leaveStatus === 'APPROVED' && Number(day.leaveFraction) === 1) return 'ON_LEAVE';
   if (day.futureDate) return 'FUTURE';
-  return Object.hasOwn(styles, day.attendanceStatus) ? day.attendanceStatus : 'UNKNOWN';
+  return Object.hasOwn(styles, day.attendanceStatus) ? day.attendanceStatus : day.attendanceStatus == null ? 'PENDING' : 'UNKNOWN';
 }
 
-export default function LearnerCalendarPreview({ dashboardDate, revision, onOpenCalendar }) {
+export default function LearnerCalendarPreview({ dashboardDate, revision, onOpenCalendar, onTodayChange }) {
   const month = dashboardDate.slice(0, 7);
   const [result, setResult] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -44,6 +44,10 @@ export default function LearnerCalendarPreview({ dashboardDate, revision, onOpen
   const first = dayjs(`${month}-01`);
   const offset = (first.day() + 6) % 7;
   const days = new Map((current?.data?.days ?? []).map((day) => [day.date, day]));
+  const today = days.get(dashboardDate);
+  useEffect(() => {
+    onTodayChange?.({ date: dashboardDate, revision, day: today ?? null });
+  }, [dashboardDate, revision, today, onTodayChange]);
   const used = new Set();
   const cells = Array.from({ length: offset + first.daysInMonth() }, (_, index) => {
     const number = index - offset + 1;
@@ -65,15 +69,15 @@ export default function LearnerCalendarPreview({ dashboardDate, revision, onOpen
           {!current && <LinearProgress />}
           {current?.error && <Alert severity="error" action={<Button color="inherit" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}>{current.error}</Alert>}
           {current?.data && <>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 }, maxWidth: 620, width: '100%', mx: 'auto' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 }, maxWidth: 490, width: '100%', mx: 'auto' }}>
               {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((name) => <Typography key={name} variant="caption" textAlign="center" color="text.secondary">{name}</Typography>)}
               {cells.map((cell, index) => {
                 if (!cell) return <Box key={`blank-${index}`} />;
                 const [label, short, color] = styles[cell.status];
                 const half = cell.day?.leaveStatus === 'APPROVED' && Number(cell.day.leaveFraction) === 0.5;
                 const pendingLeave = cell.day?.leaveStatus === 'PENDING';
-                const detail = `${cell.date}: ${label}${half ? ', half-day approved leave' : ''}${pendingLeave ? ', leave request pending' : ''}`;
-                return <Box key={cell.date} title={detail} aria-label={detail} role="img" sx={{ minWidth: 0, minHeight: 42, aspectRatio: { sm: '1.4' }, borderRadius: 1, border: '1px solid', borderColor: cell.date === dashboardDate ? 'primary.main' : 'divider', bgcolor: alpha(color, 0.14), display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                const detail = `${cell.date}: ${label}${cell.day?.holidayName ? ` (${cell.day.holidayName})` : ''}${half ? ', half-day approved leave' : ''}${pendingLeave ? ', leave request pending' : ''}`;
+                return <Box key={cell.date} title={detail} aria-label={detail} role="img" sx={{ minWidth: 0, minHeight: 38, aspectRatio: { sm: '1.65' }, borderRadius: 1, border: '1px solid', borderColor: cell.date === dashboardDate ? 'primary.main' : 'divider', bgcolor: alpha(color, 0.14), display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                   <Typography variant="body2" fontWeight={700}>{cell.number}</Typography>
                   <Typography variant="caption" sx={{ fontSize: '0.65rem', lineHeight: 1.2 }}>{short}{half ? '½' : ''}{pendingLeave ? '*' : ''}</Typography>
                 </Box>;

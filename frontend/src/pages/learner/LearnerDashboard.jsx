@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import LearnerCalendarPreview from '@/components/charts/LearnerCalendarPreview';
 import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
 import { ATTENDANCE_CHART_COLORS as COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
@@ -126,6 +127,15 @@ export default function LearnerDashboard() {
   const summary = data?.attendanceSummary;
   const currentBatch = data?.currentBatch;
   const todayAttendance = data?.todayAttendance;
+  const [calendarToday, setCalendarToday] = useState(null);
+  const today = calendarToday?.date === data?.dashboardDate && calendarToday?.revision === data?.generatedAt ? calendarToday?.day : null;
+  const todayMessage = today?.holiday
+    ? `Holiday${today.holidayName ? `: ${today.holidayName}` : ''}. Attendance is not required.`
+    : today && !today.assigned ? 'No batch assignment for today.'
+    : today && !today.workingDay ? 'Non-working day. Attendance is not required.'
+    : today?.attendanceStatus === 'ON_LEAVE' || (today?.leaveStatus === 'APPROVED' && Number(today.leaveFraction) === 1) ? 'Approved full-day leave.'
+    : today?.workingDay ? 'Attendance is pending for today.'
+    : 'No attendance record is available for today.';
 
   const percentage =
     summary?.attendancePercentage == null
@@ -393,7 +403,7 @@ export default function LearnerDashboard() {
                 <Alert severity="info">
                   {loading
                     ? 'Loading attendance...'
-                    : 'No attendance record is available for today.'}
+                    : todayMessage}
                 </Alert>
               )}
             </Stack>
@@ -477,15 +487,17 @@ export default function LearnerDashboard() {
         </CardContent>
       </Card>
 
+      {data && <AttendanceTrendPanel revision={data.generatedAt} showRecovery />}
+
       {data?.dashboardDate && (
         <LearnerCalendarPreview
           dashboardDate={data.dashboardDate}
           revision={data.generatedAt}
+          onTodayChange={setCalendarToday}
           onOpenCalendar={() => navigate('/learner/calendar')}
         />
       )}
 
-      {data && <AttendanceTrendPanel revision={data.generatedAt} showRecovery />}
 
       <Card>
         <CardContent>

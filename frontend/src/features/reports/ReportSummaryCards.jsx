@@ -1,6 +1,7 @@
 import AttendanceProgressRing from '@/components/charts/AttendanceProgressRing';
 import useAttendanceTrend from '@/services/useAttendanceTrend';
 import ReportLearnerComparison from './ReportLearnerComparison';
+import { useTheme } from '@mui/material/styles';
 import {
   Alert,
   Box,
@@ -31,8 +32,6 @@ import {
   Tooltip,
   ResponsiveContainer,
   LabelList,
-  PieChart,
-  Pie,
 } from 'recharts';
 
 import KpiCard from '@/components/common/KpiCard';
@@ -222,6 +221,7 @@ export default function ReportSummaryCards({
   report,
   loading = false,
 }) {
+const theme = useTheme();
 const isDaily = reportType === 'DAILY';
 
 const isAggregate =
@@ -430,16 +430,7 @@ if (isAggregate) {
 )}
 
       {report && (
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: {
-              xs: 'minmax(0, 1fr)',
-              lg: 'repeat(2, minmax(0, 1fr))',
-            },
-            gap: 2,
-          }}
-        >
+        <Box sx={{ minWidth: 0 }}>
           <Card sx={{ minWidth: 0 }}>
             <CardContent>
               <Typography
@@ -491,12 +482,12 @@ if (isAggregate) {
                             angle={-25}
                             textAnchor="end"
                             height={70}
-                            tick={{ fontSize: 10, fill: 'currentColor' }}
+                            tick={{ fontSize: 10, fill: theme.palette.text.secondary }}
                           />
 
                         <YAxis
                           allowDecimals={!isDaily}
-                          tick={{ fill: 'currentColor', fontSize: 12 }}
+                          tick={{ fill: theme.palette.text.secondary, fontSize: 12 }}
                           domain={[0, (max) => max > 0 ? max * 1.2 : 1]}
                           width={40}
                         />
@@ -519,7 +510,7 @@ if (isAggregate) {
                               fill={item.color}
                             />
                           ))}
-                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill="currentColor" formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
+                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill={theme.palette.text.primary} formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
@@ -549,70 +540,6 @@ if (isAggregate) {
             </CardContent>
           </Card>
 
-          <Card sx={{ minWidth: 0 }}>
-            <CardContent>
-              <Typography
-                variant="h6"
-                sx={{ mb: 2 }}
-              >
-                Attendance Distribution
-              </Typography>
-
-              {hasData ? (
-                <>
-                <Box
-  sx={{
-    height: { xs: 260, sm: 300, lg: 320 },
-    width: '100%',
-    minWidth: 0,
-  }}
->
-                  <ResponsiveContainer
-                    width="100%"
-                    height="100%"
-                      minWidth={0}
-                      minHeight={1}
-                  >
-                    <PieChart>
-                      <text x="50%" y="50%" textAnchor="middle" dominantBaseline="middle" fill="currentColor" fontSize={20} fontWeight={600}>{Number(chartTotal.toFixed(2))}</text>
-                      <Pie
-                        isAnimationActive={false}
-                        data={pieData}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius="50%"
-                        outerRadius="80%"
-                        paddingAngle={pieData.length > 1 ? 2 : 0}
-                      >
-                        {pieData.map((item) => (
-                          <Cell
-                            key={item.name}
-                            fill={item.color}
-                          />
-                        ))}
-                      </Pie>
-
-                      <Tooltip content={<AttendanceChartTooltip total={chartTotal} />} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </Box>
-                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, justifyContent: 'center', mt: 1 }}>
-                  {chartData.map((item) => (
-                    <Stack key={item.name} direction="row" spacing={0.75} alignItems="center">
-                      <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
-                      <Typography variant="caption">{item.name}: {item.value} ({share(item.value)})</Typography>
-                    </Stack>
-                  ))}
-                </Box>
-                </>
-              ) : (
-                <Alert severity="info">
-                  No attendance distribution
-                  is available.
-                </Alert>
-              )}
-            </CardContent>
-          </Card>
         </Box>
       )}
 

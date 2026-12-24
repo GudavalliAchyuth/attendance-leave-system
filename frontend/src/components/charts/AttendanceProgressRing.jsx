@@ -1,4 +1,4 @@
-import { Box, Stack, Typography } from '@mui/material';
+import { Box, Stack, Typography, useTheme } from '@mui/material';
 
 function isPercentage(value) {
   return Number.isFinite(value) && value >= 0 && value <= 100;
@@ -9,6 +9,7 @@ export default function AttendanceProgressRing({
   threshold,
   provisional = false,
 }) {
+  const theme = useTheme();
   const valid = isPercentage(percentage);
   const targetValid = isPercentage(threshold);
 
@@ -58,7 +59,7 @@ export default function AttendanceProgressRing({
             r={radius}
             fill="none"
             strokeWidth="9"
-            sx={{ stroke: 'action.disabledBackground' }}
+            stroke={theme.palette.divider}
           />
 
           {valid && percentage > 0 && (
@@ -85,7 +86,7 @@ export default function AttendanceProgressRing({
             textAnchor="middle"
             fontSize="19"
             fontWeight="700"
-            sx={{ fill: 'text.primary' }}
+            fill={theme.palette.text.primary} style={{ fill: theme.palette.text.primary }}
           >
             {valid ? `${percentage.toFixed(2)}%` : 'N/A'}
           </Box>
@@ -96,7 +97,7 @@ export default function AttendanceProgressRing({
             y="73"
             textAnchor="middle"
             fontSize="10"
-            sx={{ fill: 'text.secondary' }}
+            fill={theme.palette.text.secondary} style={{ fill: theme.palette.text.secondary }}
           >
             Attendance
           </Box>

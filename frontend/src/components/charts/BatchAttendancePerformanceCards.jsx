@@ -94,7 +94,9 @@ export default function BatchAttendancePerformanceCards({
           display: 'grid',
           gridTemplateColumns: {
             xs: 'minmax(0, 1fr)',
-            xl: 'repeat(2, minmax(0, 1fr))',
+            xl: batches.length === 1
+              ? 'minmax(0, 1fr)'
+              : 'repeat(2, minmax(0, 1fr))',
           },
           gap: 2,
         }}
