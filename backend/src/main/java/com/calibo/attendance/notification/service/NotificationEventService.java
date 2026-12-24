@@ -186,6 +186,33 @@ public class NotificationEventService {
                 NotificationType.BATCH);
     }
 
+    public void onBatchScheduleChanged(Long batchId, String batchName,
+            java.time.LocalDate oldEnd, java.time.LocalDate newEnd) {
+        if (!settingsReader.isNotificationsEnabled()) return;
+        Set<Long> recipients = new HashSet<>();
+        var today = settingsReader.today();
+        for (String entity : java.util.List.of("LearnerBatch", "TrainerBatch")) {
+            String member = entity.equals("LearnerBatch") ? "learner" : "trainer";
+            recipients.addAll(entityManager.createQuery(
+                    "select distinct a." + member + ".user.id from " + entity
+                    + " a where a.batch.id = :batchId and (a.assignedTo is null or a.assignedTo >= :today)",
+                    Long.class).setParameter("batchId", batchId)
+                    .setParameter("today", today).getResultList());
+        }
+        for (Long recipient : recipients) {
+            notificationService.sendNotification(recipient, "Batch schedule updated",
+                    batchName + " end date changed from " + oldEnd + " to " + newEnd
+                    + ". Your assignment dates have not changed.", NotificationType.BATCH);
+        }
+    }
+
+    public void onAssignmentExtended(User user, String batchName,
+            java.time.LocalDate oldEnd, java.time.LocalDate newEnd) {
+        notificationService.sendNotification(user.getId(), "Assignment extended",
+                "Your assignment to " + batchName + " was extended from " + oldEnd
+                + " to " + newEnd + ".", NotificationType.BATCH);
+    }
+
     public void onAccountCreated(User user) {
 
         notificationService.sendNotification(

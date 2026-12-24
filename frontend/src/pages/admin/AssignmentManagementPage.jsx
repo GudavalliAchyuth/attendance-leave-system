@@ -36,6 +36,7 @@ import {
   RefreshOutlined,
   SwapHorizOutlined,
   EventBusyOutlined,
+  EventAvailableOutlined,
 } from '@mui/icons-material';
 
 import { useSearchParams } from 'react-router-dom';
@@ -687,6 +688,16 @@ export default function AssignmentManagementPage() {
                                   </IconButton>
                                 </Tooltip>
                               )}
+
+                            {selectedBatch.status === 'ACTIVE' && record.assignedTo &&
+                              record.assignedTo >= today && record.assignedTo < selectedBatch.endDate && (
+                                <Tooltip title="Extend assignment">
+                                  <IconButton size="small" color="primary" aria-label="Extend assignment"
+                                    onClick={() => setForm({ mode: 'extend', role, assignment: record })}>
+                                    <EventAvailableOutlined fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                            )}
 
                             {canEnd && (
                               <Tooltip title="Set last day in batch">

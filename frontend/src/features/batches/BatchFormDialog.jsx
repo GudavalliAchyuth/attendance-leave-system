@@ -131,6 +131,8 @@ export default function BatchFormDialog({
     name: 'useDefaultWorkingDays',
   });
 
+  const revisedEndDate = useWatch({ control, name: 'endDate' });
+
   function closeDialog() {
     if (!isSubmitting) {
       onClose();
@@ -375,10 +377,10 @@ export default function BatchFormDialog({
 
             {editing && (
               <Alert severity="warning">
-                Schedule changes may be restricted
-                when the batch already has members.
-                Existing attendance records must remain
-                consistent.
+                {revisedEndDate && revisedEndDate !== batch.endDate
+                  ? `Confirm end date change: ${batch.endDate} to ${revisedEndDate}. `
+                  : ''}
+                Existing assignment dates are not automatically changed. Shortening may be rejected if assignments or records conflict. Start dates and working days remain restricted when assignments exist.
               </Alert>
             )}
 
