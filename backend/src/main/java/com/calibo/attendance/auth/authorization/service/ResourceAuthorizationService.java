@@ -133,6 +133,28 @@ public class ResourceAuthorizationService {
         }
     }
 
+    // Read-only scope for history; marking still requires access to its exact date.
+    public java.util.Set<LocalDate> requireTrainerHistoryDates(
+            Long batchId, LocalDate fromDate, LocalDate toDate) {
+        requireValidId(batchId);
+        requireValidDate(fromDate);
+        requireValidDate(toDate);
+        if (toDate.isBefore(fromDate) || java.time.temporal.ChronoUnit.DAYS.between(fromDate, toDate) > 365) {
+            throw new com.calibo.attendance.common.exception.BadRequestException("Invalid history date range");
+        }
+        Long trainerId = getCurrentTrainerId();
+        var dates = new java.util.HashSet<LocalDate>();
+        for (var assignment : trainerBatchRepository.findOverlappingBatchAssignments(batchId, fromDate, toDate)) {
+            if (!Objects.equals(trainerId, assignment.getTrainer().getId())) continue;
+            LocalDate start = assignment.getAssignedFrom().isAfter(fromDate) ? assignment.getAssignedFrom() : fromDate;
+            LocalDate end = assignment.getAssignedTo() != null && assignment.getAssignedTo().isBefore(toDate)
+                    ? assignment.getAssignedTo() : toDate;
+            for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) dates.add(date);
+        }
+        if (dates.isEmpty()) throw forbidden();
+        return java.util.Set.copyOf(dates);
+    }
+
     public List<Long> getAssignedTrainerBatchIds(
             LocalDate date) {
 

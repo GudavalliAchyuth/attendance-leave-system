@@ -38,6 +38,7 @@ class AttendanceFilterIntegrationTest {
     @Autowired SystemSettingsReader settings;
     @Autowired BulkAssignmentService service;
     @Autowired AttendanceService history;
+    @Autowired com.calibo.attendance.attendance.service.AttendanceSummaryService summaries;
 
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
 
@@ -99,4 +100,41 @@ class AttendanceFilterIntegrationTest {
         assertEquals(1, history.getOwnHistory(day, day, absent, 0, 10).getTotalElements());
         assertTrue(history.getOwnHistory(day, day, present, 0, 10).isEmpty());
     }
+    @Test void trainerHistoryScopesPartialPeriodsAndGapsBeforePaging() {
+        var day = settings.today();
+        var start = day.minusDays(6);
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String hash = passwords.encode("TestingOnly!1234");
+        var admin = new User("a" + suffix, "a" + suffix + "@example.com", hash, "Admin", null, Role.ADMIN);
+        var user = new User("t" + suffix, "t" + suffix + "@example.com", hash, "Trainer", null, Role.TRAINER);
+        var learnerUser = new User("l" + suffix, "l" + suffix + "@example.com", hash, "Learner", null, Role.LEARNER);
+        em.persist(admin); em.persist(user); em.persist(learnerUser);
+        var trainer = new com.calibo.attendance.trainer.entity.Trainer(user, "T" + suffix, "Demo", start);
+        var learner = new Learner(learnerUser, "L" + suffix, "Demo", start);
+        var batch = new Batch("B" + suffix, "History test", "Demo", start, day.plusDays(1),
+                new Short[]{1,2,3,4,5,6,7}, admin);
+        em.persist(trainer); em.persist(learner); em.persist(batch); em.flush();
+        em.persist(new com.calibo.attendance.assignment.entity.LearnerBatch(learner, batch, start, day, admin));
+        em.persist(new com.calibo.attendance.assignment.entity.TrainerBatch(trainer, batch, start.plusDays(1), start.plusDays(1), admin));
+        em.persist(new com.calibo.attendance.assignment.entity.TrainerBatch(trainer, batch, day, day, admin));
+        for (var date : List.of(start, start.plusDays(1), start.plusDays(3), day)) {
+            var mark = new Attendance(learner, batch, date);
+            mark.markAttendance(AttendanceStatus.PRESENT, admin, null);
+            em.persist(mark);
+        }
+        em.flush();
+        var token = jwt.generateAccessToken(new CustomUserDetails(user));
+        SecurityContextHolder.getContext().setAuthentication(converter.convert(decoder.decode(token)));
+        var page = history.getBatchHistory(batch.getId(), start, day, AttendanceStatus.PRESENT, learner.getLearnerCode(), 0, 1);
+        assertEquals(2, page.getTotalElements());
+        assertEquals(day, page.getContent().getFirst().attendanceDate());
+        assertEquals(start.plusDays(1), history.getBatchHistory(batch.getId(), start, day, null, 1, 1).getContent().getFirst().attendanceDate());
+        assertTrue(history.getBatchHistory(batch.getId(), start, day, null, "not-a-learner", 0, 10).isEmpty());
+        assertEquals(2, summaries.getBatchSummary(batch.getId(), start, day).presentDays());
+        assertThrows(com.calibo.attendance.common.exception.ForbiddenException.class,
+                () -> history.getBatchHistory(batch.getId(), start.plusDays(3), start.plusDays(3), null, 0, 10));
+        assertThrows(com.calibo.attendance.common.exception.ForbiddenException.class,
+                () -> summaries.getBatchSummary(batch.getId(), start.plusDays(3), start.plusDays(3)));
+    }
+
 }
