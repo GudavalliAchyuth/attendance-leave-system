@@ -86,11 +86,11 @@ const chartGrid = {
   gap: { xs: 2, sm: 3 },
 };
 
-function ChartEmpty({ message }) {
+function ChartEmpty({ message, height = 260 }) {
   return (
     <Box
       sx={{
-        height: 260,
+        height,
         display: 'grid',
         placeItems: 'center',
       }}
@@ -454,10 +454,14 @@ export default function AdminDashboard() {
           }
           subtitle={
             data?.todayAttendanceSummary
-              ? data.todayAttendanceSummary.calculationComplete
-                ? 'Calculation complete'
-                : 'Provisional percentage'
-              : undefined
+              ? !data.todayAttendanceSummary.calculationComplete
+                ? data.todayAttendanceSummary.attendancePercentage == null
+                  ? 'Awaiting attendance records'
+                  : 'Provisional percentage'
+                : data.todayAttendanceSummary.attendancePercentage == null
+                  ? 'No eligible attendance today'
+                  : 'Calculation complete'
+              : data ? 'Attendance rate unavailable' : undefined
           }
           icon={FactCheckOutlined}
           color="#16a34a"
@@ -513,7 +517,7 @@ export default function AdminDashboard() {
 
       {data && <AttendanceTrendPanel revision={data.generatedAt} />}
 
-      <Box sx={chartGrid}>
+      <Box sx={{ ...chartGrid, alignItems: 'start' }}>
         <ChartCard
           title="Monthly Attendance Summary"
           subtitle={
@@ -610,6 +614,7 @@ export default function AdminDashboard() {
           </Stack>
         </ChartCard>
 
+        <Stack spacing={{ xs: 2, sm: 3 }} sx={{ minWidth: 0 }}>
         <ChartCard
           title="Leave Applications"
           subtitle="Current month leave application status"
@@ -617,18 +622,15 @@ export default function AdminDashboard() {
           {leave ? (
             <LeaveApplicationsDonut items={leaveDistribution} />
           ) : (
-            <ChartEmpty message={loading ? 'Loading leave applications...' : 'Leave data unavailable.'} />
+            <ChartEmpty height={90} message={loading ? 'Loading leave applications...' : 'Leave data unavailable.'} />
           )}
         </ChartCard>
 
-      </Box>
-
-      <Box>
         <ChartCard
           title="Academy Operations"
           subtitle="Account and batch status overview"
         >
-          <Stack spacing={2}>
+          <Stack spacing={1.25}>
             {[
               ['Total users', data?.totalUsers],
               ['Active users', data?.activeUsers],
@@ -663,6 +665,7 @@ export default function AdminDashboard() {
             ))}
           </Stack>
         </ChartCard>
+        </Stack>
       </Box>
 
       {/* Recent leave applications */}
