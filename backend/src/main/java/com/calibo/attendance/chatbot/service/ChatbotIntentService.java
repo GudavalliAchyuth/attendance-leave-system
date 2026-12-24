@@ -66,6 +66,7 @@ public class ChatbotIntentService {
         }
 
         if (containsAny(text, "current attendance policy", "current attendance policies", "current leave policy",
+                "current academy policies", "current academy policy", "current academy settings",
                 "applicable policies", "current system settings", "attendance warning target",
                 "attendance threshold", "correction window", "past date leave",
                 "trainer approval enabled", "default working days", "multiple trainers allowed")) {

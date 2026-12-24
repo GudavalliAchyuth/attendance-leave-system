@@ -544,6 +544,7 @@ private String resolveLeaveApplication(
                 "pending leave applications",
                 "approved leave", "rejected leave", "cancelled leave", "canceled leave",
                 "how many batches", "academy activities", "current attendance policies",
+                "current academy policies", "current academy policy", "current academy settings",
                 "learners assigned to me", "learners are assigned to me", "my assigned learners", "how many users",
                 "attendance report", "monthly report", "daily report", "attendance details of"
         ) || text.startsWith("how to ")

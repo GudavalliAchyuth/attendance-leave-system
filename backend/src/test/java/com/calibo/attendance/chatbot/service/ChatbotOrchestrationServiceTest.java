@@ -619,4 +619,25 @@ void shouldHideNonexistentApplicationDetails() {
         assertTrue(message.contains("2026-12-25: Holiday: Christmas"), message);
         assertFalse(message.contains("2026-12-26"), message);
     }
+    @Test
+    void shouldRetrieveCurrentAcademyPolicies() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.ADMIN);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_APPLICABLE_POLICIES), anyMap()))
+                .thenReturn(Map.of("warningTarget", 83, "correctionWindowDays", 4, "timezone", "Asia/Kolkata"));
+        var result = service.processQuestion("Show current academy policies.");
+        assertEquals("SUCCESS", result.get("status"));
+        assertTrue(result.get("message").toString().contains("83"));
+        verify(toolExecutor).execute(eq(ChatbotToolName.GET_APPLICABLE_POLICIES), anyMap());
+    }
+
+    @Test
+    void shouldFormatMonthlyReportHeadingCorrectly() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.ADMIN);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MONTHLY_REPORT), anyMap()))
+                .thenReturn(Map.of("period", "2026-12", "batch", "Java Full Stack Batch"));
+        var result = service.processQuestion("Show the monthly attendance report for BATCH001.");
+        assertEquals("SUCCESS", result.get("status"));
+        assertTrue(result.get("message").toString().startsWith("Attendance report for 2026-12 \u2014 Java Full Stack Batch"));
+    }
+
 }

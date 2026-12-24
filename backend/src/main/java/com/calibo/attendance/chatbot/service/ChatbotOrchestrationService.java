@@ -560,7 +560,7 @@ public class ChatbotOrchestrationService {
             return out.toString();
         }
         StringBuilder out = new StringBuilder("Attendance report for ").append(value(data.get("period")));
-        out.append(" â€” ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
+        out.append(" \u2014 ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
         appendField(out, data, "presentDays", "Present");
         appendField(out, data, "absentDays", "Absent");
         appendField(out, data, "lateDays", "Late");
