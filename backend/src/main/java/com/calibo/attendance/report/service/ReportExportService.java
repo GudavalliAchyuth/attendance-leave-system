@@ -64,6 +64,12 @@ public class ReportExportService {
                     "Invalid report export request");
         }
 
+        if (authorizationService.getCurrentUser().isLearner()
+                && request.reportType() != ReportType.INDIVIDUAL) {
+            throw new com.calibo.attendance.common.exception.ForbiddenException(
+                    "Learners can export only their own individual reports");
+        }
+
         ReportFilterRequest filters = request.filters();
 
         validateFilters(request.reportType(), filters);

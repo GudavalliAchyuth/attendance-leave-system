@@ -612,8 +612,8 @@ export default function ProfilePage() {
           variant="body2"
           color="text.secondary"
         >
-          Contact your administrator to update your
-          email address or academic information.
+          Use Change email to update your email address.
+          Contact your administrator to update your academic information.
         </Typography>
       )}
 

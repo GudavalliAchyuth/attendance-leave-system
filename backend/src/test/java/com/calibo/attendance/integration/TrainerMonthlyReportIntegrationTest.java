@@ -166,6 +166,41 @@ class TrainerMonthlyReportIntegrationTest {
     }
 
     @Test
+    void learnerCanExportOwnCsvAndExcel() throws Exception {
+        authenticate(visible.getUser());
+        var filters = new ReportFilterRequest(month.atDay(1), month.atEndOfMonth(),
+                null, visible.getId(), null, null);
+        var csv = new String(exports.exportReport(new ReportExportRequest(
+                ReportType.INDIVIDUAL, ReportExportFormat.CSV, filters)).content(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.contains(visible.getLearnerCode()));
+        assertFalse(csv.contains(excluded.getLearnerCode()));
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(
+                new java.io.ByteArrayInputStream(exports.exportReport(new ReportExportRequest(
+                        ReportType.INDIVIDUAL, ReportExportFormat.EXCEL, filters)).content()))) {
+            assertEquals(visible.getLearnerCode(), book.getSheetAt(0).getRow(1).getCell(0).getStringCellValue());
+        }
+    }
+
+    @Test
+    void learnerCannotExportOtherLearnerOrAggregateReports() {
+        authenticate(visible.getUser());
+        for (var format : ReportExportFormat.values()) {
+            var other = new ReportFilterRequest(month.atDay(1), month.atEndOfMonth(),
+                    null, excluded.getId(), null, null);
+            assertThrows(ForbiddenException.class, () -> exports.exportReport(
+                    new ReportExportRequest(ReportType.INDIVIDUAL, format, other)));
+            for (var type : java.util.List.of(ReportType.DAILY, ReportType.MONTHLY, ReportType.BATCH)) {
+                var filters = new ReportFilterRequest(month.atDay(1),
+                        type == ReportType.DAILY ? month.atDay(1) : month.atEndOfMonth(),
+                        batch.getId(), null, null, null);
+                assertThrows(ForbiddenException.class, () -> exports.exportReport(
+                        new ReportExportRequest(type, format, filters)));
+            }
+        }
+    }
+
+    @Test
     void reportsOnlyAssignedDatesAndDeduplicatesLearners() {
         var choices = reports.trainerBatches(month);
         assertEquals(1, choices.size());
