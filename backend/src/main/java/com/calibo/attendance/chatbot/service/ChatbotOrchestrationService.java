@@ -337,6 +337,8 @@ public class ChatbotOrchestrationService {
                     result
             );
 
+        } catch (ResourceNotFoundException exception) {
+            return response(false, "NOT_FOUND", "No matching record was found. Check the batch code or selected period.", null, null);
         } catch (ForbiddenException exception) {
 
             return response(

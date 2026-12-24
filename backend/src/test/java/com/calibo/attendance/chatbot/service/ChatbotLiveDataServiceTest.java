@@ -31,6 +31,7 @@ class ChatbotLiveDataServiceTest {
 
     private AuthorizationService authorizationService;
     private LeaveService leaveService;
+    private AdminDashboardService adminDashboardService;
     private ChatbotLeaveQueryService leaveQueryService;
     private ChatbotLiveDataService service;
 
@@ -41,12 +42,13 @@ class ChatbotLiveDataServiceTest {
                 mock(AuthorizationService.class);
 
         leaveService = mock(LeaveService.class);
+        adminDashboardService = mock(AdminDashboardService.class);
 
         leaveQueryService =
                 mock(ChatbotLeaveQueryService.class);
 
         service = new ChatbotLiveDataService(
-                mock(AdminDashboardService.class),
+                adminDashboardService,
                 mock(TrainerDashboardService.class),
                 mock(LearnerDashboardService.class),
                 mock(AttendanceSummaryService.class),
@@ -65,6 +67,33 @@ class ChatbotLiveDataServiceTest {
                 mock(com.calibo.attendance.report.service.MonthlyReportService.class),
                 mock(com.calibo.attendance.report.service.IndividualReportService.class)
         );
+    }
+
+    @Test
+    void academyOverviewReadsFreshBatchCountOnEveryRequest() {
+        var first = mock(com.calibo.attendance.admin.dto.AdminDashboardResponse.class);
+        var second = mock(com.calibo.attendance.admin.dto.AdminDashboardResponse.class);
+        when(first.totalBatches()).thenReturn(2L);
+        when(second.totalBatches()).thenReturn(3L);
+        when(adminDashboardService.getDashboard()).thenReturn(first, second);
+        assertEquals(2L, service.getAcademyOverview().get("totalBatches"));
+        assertEquals(3L, service.getAcademyOverview().get("totalBatches"));
+        verify(adminDashboardService, times(2)).getDashboard();
+        verify(authorizationService, times(2)).requireAdmin();
+    }
+
+    @Test
+    void unauthorizedAcademyOverviewDoesNotReadDashboard() {
+        doThrow(new ForbiddenException("Denied")).when(authorizationService).requireAdmin();
+        assertThrows(ForbiddenException.class, service::getAcademyOverview);
+        verifyNoInteractions(adminDashboardService);
+    }
+
+    @Test
+    void learnerCannotReadScopedLeaveCounts() {
+        doThrow(new ForbiddenException("Denied")).when(authorizationService).requireAdminOrTrainer();
+        assertThrows(ForbiddenException.class, () -> service.getScopedLeaveCount("APPROVED"));
+        verifyNoInteractions(leaveService);
     }
 
     // =========================================

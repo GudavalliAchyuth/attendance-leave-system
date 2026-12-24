@@ -65,7 +65,7 @@ public class ChatbotIntentService {
             return reportSelection(ChatbotToolName.GET_MONTHLY_REPORT, question);
         }
 
-        if (containsAny(text, "current attendance policy", "current leave policy",
+        if (containsAny(text, "current attendance policy", "current attendance policies", "current leave policy",
                 "applicable policies", "current system settings", "attendance warning target",
                 "attendance threshold", "correction window", "past date leave",
                 "trainer approval enabled", "default working days", "multiple trainers allowed")) {
@@ -389,7 +389,7 @@ public class ChatbotIntentService {
 
         if (containsAny(
                 text,
-                "academy activity",
+                "academy activity", "academy activities",
                 "academy changes",
                 "academy recent changes",
                 "system activity"
@@ -479,7 +479,7 @@ public class ChatbotIntentService {
                 "active users",
                 "active batches",
                 "how many learners",
-                "how many trainers"
+                "how many trainers", "how many batches", "number of batches", "batch count"
         )) {
 
             return select(
@@ -594,6 +594,18 @@ public class ChatbotIntentService {
         if (batch.find()) {
             args.put("batchCode", batch.group());
             if (batch.find()) throw new IllegalArgumentException("Select one batch code at a time.");
+        }
+        if (!args.containsKey("batchCode") && tool != ChatbotToolName.GET_MY_REPORT) {
+            var named = java.util.regex.Pattern.compile("\\breport\\s+for\\s+(.+)$").matcher(text);
+            if (named.find()) {
+                String name = named.group(1).replaceFirst("\\s+(?:on|in|for)\\s+\\d{4}-\\d{2}(?:-\\d{2})?.*$", "")
+                        .replaceFirst("\\s+(?:last month|this month|yesterday|today)$", "")
+                        .replaceFirst("[?.!]+$", "").strip();
+                if (!name.isBlank() && !java.util.Set.of("today", "yesterday", "last month", "this month", "the academy", "academy").contains(name)
+                        && !name.matches("\\d{4}-\\d{2}(?:-\\d{2})?")) {
+                    args.put("batchCode", name);
+                }
+            }
         }
         var date = java.util.regex.Pattern.compile("\\b\\d{4}-\\d{2}(?:-\\d{2})?\\b").matcher(text);
         if (date.find()) {

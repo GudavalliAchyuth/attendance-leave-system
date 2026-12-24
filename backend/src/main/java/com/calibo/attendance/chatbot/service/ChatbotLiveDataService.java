@@ -178,14 +178,16 @@ public class ChatbotLiveDataService {
         var role = authorizationService.getCurrentUser().role();
         if (role == Role.ADMIN) {
             var matches = batchService.getBatches(code, null, 0, 100).getContent().stream()
-                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode())).toList();
+                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode()) || code.equalsIgnoreCase(batch.batchName())).toList();
             if (matches.size() == 1) return matches.get(0).id();
+            if (matches.size() > 1) throw new IllegalArgumentException("Multiple batches match. Use a unique batch code.");
+            throw new com.calibo.attendance.common.exception.ResourceNotFoundException("Batch code or exact name not found.");
         } else if (role == Role.TRAINER) {
             var matches = monthlyReports.trainerBatches(month).stream()
-                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode())).toList();
+                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode()) || code.equalsIgnoreCase(batch.batchName())).toList();
             if (matches.size() == 1) return matches.get(0).id();
         }
-        throw new ForbiddenException("No authorized report batch matches that code.");
+        throw new ForbiddenException("No unique authorized report batch matches. Use the exact batch code.");
     }
 
     private java.time.LocalDate reportDate(String period) {
@@ -556,12 +558,21 @@ public class ChatbotLiveDataService {
         var end = today.plusDays(29);
         var holidays = new java.util.LinkedHashMap<Long, com.calibo.attendance.holiday.dto.HolidayResponse>();
         holidayService.getCalendar(null, today, end).holidays().forEach(h -> holidays.put(h.id(), h));
-        if (authorizationService.getCurrentUser().role() != Role.ADMIN) {
+        boolean admin = authorizationService.getCurrentUser().role() == Role.ADMIN;
+        if (admin) {
+            int page = 0;
+            org.springframework.data.domain.Page<com.calibo.attendance.holiday.dto.HolidayResponse> result;
+            do {
+                result = holidayService.getHolidays(null, null, page++, 100);
+                result.getContent().stream().filter(h -> !h.holidayDate().isBefore(today) && !h.holidayDate().isAfter(end))
+                        .forEach(h -> holidays.put(h.id(), h));
+            } while (result.hasNext());
+        } else {
             for (var batch : batchService.getMyBatches()) {
                 holidayService.getCalendar(batch.id(), today, end).holidays().forEach(h -> holidays.put(h.id(), h));
             }
         }
-        return data("fromDate", today, "toDate", end, "scope", "Global and current assigned batches (admin: global only)",
+        return data("fromDate", today, "toDate", end, "scope", admin ? "All academy holidays" : "Global and current assigned batches",
                 "records", holidays.values().stream().sorted(java.util.Comparator.comparing(com.calibo.attendance.holiday.dto.HolidayResponse::holidayDate))
                 .map(h -> data("date", h.holidayDate(), "name", h.holidayName(),
                         "scope", h.globalHoliday() ? "Global" : h.batch().batchName())).toList());
