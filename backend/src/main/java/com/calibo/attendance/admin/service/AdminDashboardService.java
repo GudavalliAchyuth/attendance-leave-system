@@ -1,7 +1,7 @@
-
 package com.calibo.attendance.admin.service;
 
 import com.calibo.attendance.admin.dto.AdminDashboardResponse;
+import com.calibo.attendance.admin.dto.AdminBatchOverviewResponse;
 
 import com.calibo.attendance.attendance.dto.AttendanceSummaryResponse;
 import com.calibo.attendance.attendance.service.AttendanceSummaryService;
@@ -118,6 +118,8 @@ public class AdminDashboardService {
 
     public AdminDashboardResponse getDashboard() {
 
+        // Administrator authorization
+
         authorizationService.requireAdmin();
 
         authorizationService.requirePermission(
@@ -126,6 +128,8 @@ public class AdminDashboardService {
         LocalDate today = settingsReader.today();
 
         LocalDate monthStart = today.withDayOfMonth(1);
+
+        // User statistics
 
         long totalUsers = userRepository.count();
 
@@ -146,6 +150,8 @@ public class AdminDashboardService {
 
         long activeTrainers =
                 trainerRepository.countByUser_Active(true);
+
+        // Batch statistics
 
         long totalBatches =
                 batchRepository.count();
@@ -168,7 +174,15 @@ public class AdminDashboardService {
 
         Set<Long> assignedTrainerIds = new HashSet<>();
 
+        // Attendance analytics collections
+
         List<AttendanceSummaryResponse> monthlySummaries =
+                new ArrayList<>();
+
+        List<AttendanceSummaryResponse> dailySummaries =
+                new ArrayList<>();
+
+        List<AdminBatchOverviewResponse> batchOverviews =
                 new ArrayList<>();
 
         long todayEligibleLearners = 0;
@@ -181,6 +195,8 @@ public class AdminDashboardService {
         for (Batch batch : batches) {
 
             Long batchId = batch.getId();
+
+            // Preserve existing monthly attendance scope
 
             boolean overlapsMonth =
                     !batch.getStartDate().isAfter(today)
@@ -197,6 +213,8 @@ public class AdminDashboardService {
                                 today));
             }
 
+            // Identify batches currently operating
+
             boolean currentBatch =
                     batch.getStatus() == BatchStatus.ACTIVE
                     && !batch.getStartDate().isAfter(today)
@@ -207,12 +225,16 @@ public class AdminDashboardService {
                 continue;
             }
 
+            // Assigned learners
+
             learnerBatchRepository
                     .findActiveRosterOnDate(batchId, today)
                     .forEach(assignment ->
                             assignedLearnerIds.add(
                                     assignment.getLearner()
                                             .getId()));
+
+            // Assigned active trainers
 
             trainerBatchRepository
                     .findBatchTrainersOnDate(batchId, today)
@@ -226,11 +248,17 @@ public class AdminDashboardService {
                                     assignment.getTrainer()
                                             .getId()));
 
+            // Existing daily attendance overview
+
             var daily =
                     dailyAttendanceService.getDailyOverview(
                             batchId, today);
 
-            if (daily.workingDay()) {
+            AttendanceSummaryResponse dailySummary = null;
+
+            if (daily.workingDay() && !daily.holiday()) {
+
+                // Existing academy-wide daily counts
 
                 todayEligibleLearners +=
                         daily.totalLearners();
@@ -244,8 +272,48 @@ public class AdminDashboardService {
                 todayOnLeave += daily.onLeaveCount();
 
                 todayPending += daily.pendingCount();
+
+                // Official daily attendance calculation
+
+                dailySummary =
+                        attendanceSummaryService.getBatchSummary(
+                                batchId,
+                                today,
+                                today);
+
+                dailySummaries.add(dailySummary);
             }
+
+            // Attendance marking completion
+
+            boolean attendanceCompleted =
+                    daily.workingDay()
+                            && !daily.holiday()
+                            && daily.pendingCount() == 0;
+
+            // Batch-level analytics for administrator visuals
+
+            batchOverviews.add(
+                    new AdminBatchOverviewResponse(
+                            daily.batch(),
+                            today,
+                            daily.totalLearners(),
+                            daily.presentCount(),
+                            daily.absentCount(),
+                            daily.lateCount(),
+                            daily.onLeaveCount(),
+                            daily.pendingCount(),
+                            daily.halfDayLeaveCount(),
+                            daily.workingDay(),
+                            daily.holiday(),
+                            attendanceCompleted,
+                            daily.markingAllowed(),
+                            dailySummary == null
+                                    ? null
+                                    : dailySummary.attendancePercentage()));
         }
+
+        // Unassigned users
 
         long unassignedLearners =
                 Math.max(
@@ -259,9 +327,13 @@ public class AdminDashboardService {
                         activeTrainers
                                 - assignedTrainerIds.size());
 
+        // Pending leave requests
+
         long pendingLeaveApplications =
                 leaveRepository.countByStatus(
                         LeaveStatus.PENDING);
+
+        // Existing monthly attendance summary
 
         AttendanceSummaryResponse attendanceSummary =
                 dashboardSummaryService.combine(
@@ -269,10 +341,22 @@ public class AdminDashboardService {
                         today,
                         monthlySummaries);
 
+        // New weighted daily attendance summary
+
+        AttendanceSummaryResponse todayAttendanceSummary =
+                dashboardSummaryService.combine(
+                        today,
+                        today,
+                        dailySummaries);
+
+        // Existing leave summary
+
         var leaveSummary =
                 leaveSummaryService.getOverallSummary(
                         monthStart,
                         today);
+
+        // Existing recent leave applications
 
         List<LeaveResponse> recentLeaveApplications =
                 leaveRepository.findAll(
@@ -288,6 +372,13 @@ public class AdminDashboardService {
                                 leaveService.getLeave(
                                         application.getId()))
                         .toList();
+
+        // Configured attendance target
+
+        int warningTarget =
+                settingsReader.getWarningTarget();
+
+        // Complete administrator dashboard response
 
         return new AdminDashboardResponse(
                 today,
@@ -315,6 +406,9 @@ public class AdminDashboardService {
                 leaveSummary,
                 notificationService.getSummary(),
                 recentLeaveApplications,
-                clock.instant());
+                clock.instant(),
+                todayAttendanceSummary,
+                batchOverviews,
+                warningTarget);
     }
 }

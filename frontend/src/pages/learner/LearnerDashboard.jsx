@@ -1,3 +1,4 @@
+import LearnerCalendarPreview from '@/components/charts/LearnerCalendarPreview';
 import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
 import { ATTENDANCE_CHART_COLORS as COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
 import useDashboard from '@/services/useDashboard';
@@ -265,7 +266,6 @@ export default function LearnerDashboard() {
 
       {loading && <LinearProgress />}
 
-      {data && <AttendanceTrendPanel revision={data.generatedAt} showRecovery />}
 
       {warnings === null && <Alert severity="info">Attendance warnings unavailable. Refresh to retry.</Alert>}
 
@@ -476,6 +476,16 @@ export default function LearnerDashboard() {
           </Stack>
         </CardContent>
       </Card>
+
+      {data?.dashboardDate && (
+        <LearnerCalendarPreview
+          dashboardDate={data.dashboardDate}
+          revision={data.generatedAt}
+          onOpenCalendar={() => navigate('/learner/calendar')}
+        />
+      )}
+
+      {data && <AttendanceTrendPanel revision={data.generatedAt} showRecovery />}
 
       <Card>
         <CardContent>
