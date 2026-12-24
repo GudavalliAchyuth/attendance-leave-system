@@ -1,3 +1,4 @@
+import LeaveApplicationsDonut from '@/components/charts/LeaveApplicationsDonut';
 import BatchAttendanceDistribution from '@/components/charts/BatchAttendanceDistribution';
 import DailyAttendanceDonut from '@/components/charts/DailyAttendanceDonut';
 import BatchMarkingStatus from '@/components/charts/BatchMarkingStatus';
@@ -216,11 +217,6 @@ export default function AdminDashboard() {
   ];
 
   const totalMonthly = monthlyAttendance.reduce(
-    (total, item) => total + item.value,
-    0
-  );
-
-  const totalLeave = leaveDistribution.reduce(
     (total, item) => total + item.value,
     0
   );
@@ -556,9 +552,10 @@ export default function AdminDashboard() {
 
                   <YAxis allowDecimals={false} tick={{ fill: 'currentColor' }} />
 
-                  <Tooltip content={<AttendanceChartTooltip total={totalMonthly} />} />
+                  <Tooltip cursor={{ fill: "var(--mui-palette-action-hover)" }} content={<AttendanceChartTooltip total={totalMonthly} />} />
 
                   <Bar
+                    maxBarSize={68}
                     dataKey="value"
                     name="Learner-days"
                     radius={[6, 6, 0, 0]}
@@ -617,69 +614,10 @@ export default function AdminDashboard() {
           title="Leave Applications"
           subtitle="Current month leave application status"
         >
-          {totalLeave > 0 ? (
-            <Box sx={{ height: { xs: 240, sm: 270 }, minWidth: 0 }}>
-              <ResponsiveContainer
-                width="100%"
-                height="100%"
-              >
-                <BarChart
-                  data={leaveDistribution}
-                  layout="vertical"
-                  margin={{
-                    top: 5,
-                    right: 55,
-                    left: 15,
-                    bottom: 5,
-                  }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    horizontal={false}
-                  />
-
-                  <XAxis
-                    type="number"
-                    allowDecimals={false}
-                    tick={{ fill: 'currentColor' }}
-                  />
-
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={85}
-                    tick={{ fontSize: 12, fill: 'currentColor' }}
-                  />
-
-                  <Tooltip content={<AttendanceChartTooltip total={totalLeave} />} />
-
-                  <Bar
-                    dataKey="value"
-                    name="Applications"
-                    radius={[0, 6, 6, 0]}
-                    isAnimationActive={false}
-                  >
-                    {leaveDistribution.map((item) => (
-                      <Cell
-                        key={item.name}
-                        fill={item.color}
-                      />
-                    ))}
-                  <LabelList dataKey="value" position="right" fontSize={11} fill="currentColor" formatter={(value) => Number(value) > 0 ? `${value} (${share(value, totalLeave)})` : ""} />
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </Box>
+          {leave ? (
+            <LeaveApplicationsDonut items={leaveDistribution} />
           ) : (
-            <ChartEmpty
-              message={
-                loading
-                  ? 'Loading leave applications...'
-                  : error && !data
-                    ? 'Leave data unavailable.'
-                    : 'No leave applications available.'
-              }
-            />
+            <ChartEmpty message={loading ? 'Loading leave applications...' : 'Leave data unavailable.'} />
           )}
         </ChartCard>
 

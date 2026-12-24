@@ -44,7 +44,7 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
           }}
         >
           <CartesianGrid
-            stroke={theme.palette.divider}
+            stroke={(theme.vars ?? theme).palette.divider}
             strokeDasharray="3 3"
             vertical={false}
           />
@@ -52,7 +52,7 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
           <XAxis
             dataKey="label"
             tick={{
-              fill: theme.palette.text.secondary,
+              fill: (theme.vars ?? theme).palette.text.secondary,
               fontSize: 11,
             }}
             tickLine={false}
@@ -64,7 +64,7 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
             ticks={[0, 25, 50, 75, 100]}
             tickFormatter={(value) => `${value}%`}
             tick={{
-              fill: theme.palette.text.secondary,
+              fill: (theme.vars ?? theme).palette.text.secondary,
               fontSize: 12,
             }}
             tickLine={false}
@@ -72,6 +72,7 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
           />
 
           <Tooltip
+            cursor={{ stroke: "var(--mui-palette-text-secondary)", strokeOpacity: 0.5 }}
             content={({ active, payload }) => {
               const row = payload?.[0]?.payload;
 
@@ -110,7 +111,7 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
           {hasTarget && (
             <ReferenceLine
               y={target}
-              stroke={theme.palette.warning.main}
+              stroke={(theme.vars ?? theme).palette.warning.main}
               strokeDasharray="5 4"
               strokeWidth={1.5}
             />
@@ -120,14 +121,14 @@ export default function AttendanceHistoricalTrend({ monthlyData, revision }) {
             type="linear"
             dataKey="percentage"
             name="Attendance"
-            stroke={theme.palette.primary.main}
+            stroke={(theme.vars ?? theme).palette.primary.main}
             strokeWidth={2.5}
             connectNulls={false}
             isAnimationActive={false}
             dot={{
               r: 5,
-              fill: theme.palette.primary.main,
-              stroke: theme.palette.background.paper,
+              fill: (theme.vars ?? theme).palette.primary.main,
+              stroke: (theme.vars ?? theme).palette.background.paper,
               strokeWidth: 2,
             }}
             activeDot={{ r: 7 }}

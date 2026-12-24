@@ -69,7 +69,7 @@ export default function LearnerCalendarPreview({ dashboardDate, revision, onOpen
           {!current && <LinearProgress />}
           {current?.error && <Alert severity="error" action={<Button color="inherit" onClick={() => setRetry((value) => value + 1)}>Retry</Button>}>{current.error}</Alert>}
           {current?.data && <>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 }, maxWidth: 490, width: '100%', mx: 'auto' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: { xs: 0.5, sm: 1 }, maxWidth: 760, width: '100%', mx: 'auto' }}>
               {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((name) => <Typography key={name} variant="caption" textAlign="center" color="text.secondary">{name}</Typography>)}
               {cells.map((cell, index) => {
                 if (!cell) return <Box key={`blank-${index}`} />;
@@ -77,7 +77,7 @@ export default function LearnerCalendarPreview({ dashboardDate, revision, onOpen
                 const half = cell.day?.leaveStatus === 'APPROVED' && Number(cell.day.leaveFraction) === 0.5;
                 const pendingLeave = cell.day?.leaveStatus === 'PENDING';
                 const detail = `${cell.date}: ${label}${cell.day?.holidayName ? ` (${cell.day.holidayName})` : ''}${half ? ', half-day approved leave' : ''}${pendingLeave ? ', leave request pending' : ''}`;
-                return <Box key={cell.date} title={detail} aria-label={detail} role="img" sx={{ minWidth: 0, minHeight: 38, aspectRatio: { sm: '1.65' }, borderRadius: 1, border: '1px solid', borderColor: cell.date === dashboardDate ? 'primary.main' : 'divider', bgcolor: alpha(color, 0.14), display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+                return <Box key={cell.date} title={detail} aria-label={detail} role="img" sx={{ minWidth: 0, minHeight: 38, aspectRatio: { sm: '2.1' }, maxHeight: 64, borderRadius: 1, border: '1px solid', borderColor: cell.date === dashboardDate ? 'primary.main' : 'divider', bgcolor: alpha(color, 0.14), display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                   <Typography variant="body2" fontWeight={700}>{cell.number}</Typography>
                   <Typography variant="caption" sx={{ fontSize: '0.65rem', lineHeight: 1.2 }}>{short}{half ? '½' : ''}{pendingLeave ? '*' : ''}</Typography>
                 </Box>;

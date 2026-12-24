@@ -136,12 +136,6 @@ function AttendanceTrendContent({
         </Card>
       )}
 
-      {points.some((point) => point.summary?.calculationComplete === false) && (
-        <Alert severity="info">
-          One or more months have unresolved attendance records.
-          Attendance percentages may change after marking is completed.
-        </Alert>
-      )}
     </Stack>
   );
 }
