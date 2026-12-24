@@ -1,3 +1,4 @@
+
 package com.calibo.attendance.chatbot.service;
 
 import com.calibo.attendance.chatbot.tools.ChatbotToolName;
@@ -575,4 +576,47 @@ void shouldHideNonexistentApplicationDetails() {
 
     verifyNoInteractions(leaveResponseService);
 }
+
+    @Test
+    void shouldReturnConciseAssignedLearnerCount() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.TRAINER);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_ASSIGNED_LEARNERS), anyMap()))
+                .thenReturn(Map.of("totalLearners", 7L, "records", List.of()));
+        var result = service.processQuestion("How many learners are assigned to me?");
+        assertEquals("SUCCESS", result.get("status"));
+        assertEquals("There are currently **7** assigned learners within your authorized access scope.", result.get("message"));
+    }
+
+    @Test
+    void shouldReturnConciseAcademyBatchCount() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.ADMIN);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_ACADEMY_OVERVIEW), anyMap()))
+                .thenReturn(Map.of("totalBatches", 2L, "totalUsers", 11L));
+        var result = service.processQuestion("How many batches are there?");
+        assertEquals("SUCCESS", result.get("status"));
+        assertEquals("There are currently **2** batches within your authorized access scope.", result.get("message"));
+    }
+
+    @Test
+    void shouldRejectIndividualLearnerCodeLookupWithoutExecutingTool() {
+        var result = service.processQuestion("Show attendance details for LRN101");
+        assertEquals("ACCESS_DENIED", result.get("status"));
+        assertNull(result.get("data"));
+        verifyNoInteractions(toolExecutor);
+    }
+
+    @Test
+    void shouldFormatCalendarWithoutUnassignedDates() {
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_CALENDAR), anyMap()))
+                .thenReturn(Map.of("month", "2026-12", "records", List.of(
+                        Map.of("date", "2026-12-24", "assigned", true, "workingDay", true),
+                        Map.of("date", "2026-12-25", "assigned", true, "holiday", true, "holidayName", "Christmas"),
+                        Map.of("date", "2026-12-26", "assigned", false))));
+        var result = service.processQuestion("Show my calendar");
+        assertEquals("SUCCESS", result.get("status"));
+        String message = result.get("message").toString();
+        assertTrue(message.contains("2026-12-24: Pending"), message);
+        assertTrue(message.contains("2026-12-25: Holiday: Christmas"), message);
+        assertFalse(message.contains("2026-12-26"), message);
+    }
 }

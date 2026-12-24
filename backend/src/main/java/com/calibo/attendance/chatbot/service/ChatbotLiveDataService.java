@@ -540,6 +540,7 @@ public class ChatbotLiveDataService {
                         "code", row.learner().learnerCode(), "active", row.learner().active())))
                 .toList();
         return data("date", today, "totalAssignments", rows.size(),
+                "totalLearners", rows.stream().map(row -> row.get("code")).distinct().count(),
                 "records", rows.stream().limit(100).toList());
     }
 

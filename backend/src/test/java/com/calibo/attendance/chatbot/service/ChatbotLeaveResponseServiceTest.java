@@ -1,3 +1,4 @@
+
 package com.calibo.attendance.chatbot.service;
 
 import com.calibo.attendance.settings.service.SystemSettingsReader;
@@ -475,5 +476,16 @@ class ChatbotLeaveResponseServiceTest {
                         "Which leave application do you mean?"
                 )
         );
+    }
+
+    @Test
+    void shouldUseTotalPersonalLeaveCountRatherThanReturnedRows() {
+        Map<String, Object> data = result(application("APPROVED"));
+        data.put("filtered", true);
+        data.put("filterStatus", "APPROVED");
+        data.put("totalApplications", 12L);
+        data.put("hasMore", true);
+        String message = service.buildMessage("How many approved leave applications do I have?", data);
+        assertTrue(message.contains("You have 12 approved leave application(s)."), message);
     }
 }

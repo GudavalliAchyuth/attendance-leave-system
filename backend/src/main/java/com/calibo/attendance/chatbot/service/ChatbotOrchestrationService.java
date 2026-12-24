@@ -276,6 +276,13 @@ public class ChatbotOrchestrationService {
             );
         }
 
+        String directQuestion = normalizedQuestion.toLowerCase(java.util.Locale.ROOT);
+        if (directQuestion.matches(".*\\battendance (?:details|records|history) (?:of|for) lrn[0-9]+\\b.*")) {
+            return response(false, "ACCESS_DENIED", "Individual learner-code attendance lookup is not supported by this assistant. Use the authorized attendance pages.", null, null);
+        }
+        if (directQuestion.contains("report for an unassigned batch") || directQuestion.contains("report for an assigned batch")) {
+            return response(false, "NO_DATA", "Please specify the batch code or exact batch name. Only authorized reports can be retrieved.", null, null);
+        }
         var selection =
                 intentService.identifyIntent(
                         normalizedQuestion
@@ -327,7 +334,7 @@ public class ChatbotOrchestrationService {
                                     normalizedQuestion,
                                     result
                             )
-                            : buildMessage(toolName, result);
+                            : focusedMessage(toolName, result, normalizedQuestion);
 
             return response(
                     true,
@@ -410,6 +417,35 @@ public class ChatbotOrchestrationService {
         return promptService.buildSystemPrompt();
     }
 
+    private String focusedMessage(ChatbotToolName tool, Object result, String question) {
+        if (result instanceof Map<?, ?> data) {
+            String text = question.toLowerCase(java.util.Locale.ROOT);
+            if (text.contains("how many") || text.contains("number of") || text.contains("count")) {
+                if (tool == ChatbotToolName.GET_ASSIGNED_LEARNERS) return countMessage(data, "totalLearners", "assigned learner");
+                if (tool == ChatbotToolName.GET_ACADEMY_OVERVIEW) {
+                    if (text.contains("batches") && !text.contains("learners") && !text.contains("trainers") && !text.contains("users")) return countMessage(data, text.contains("active") ? "activeBatches" : "totalBatches", "batch");
+                    if (text.contains("users") && !text.contains("learners") && !text.contains("trainers") && !text.contains("batches")) return countMessage(data, text.contains("active") ? "activeUsers" : "totalUsers", "user");
+                }
+            }
+        }
+        return buildMessage(tool, result);
+    }
+
+    private String calendarMessage(Map<?, ?> data) {
+        StringBuilder message = new StringBuilder("Your calendar for " + value(data.get("month")));
+        if (data.get("records") instanceof java.util.List<?> rows) {
+            for (Object item : rows) {
+                if (!(item instanceof Map<?, ?> day) || !Boolean.TRUE.equals(day.get("assigned"))) continue;
+                String status = Boolean.TRUE.equals(day.get("holiday")) ? "Holiday: " + value(day.get("holidayName"))
+                        : !Boolean.TRUE.equals(day.get("workingDay")) ? "Non-working day"
+                        : Boolean.TRUE.equals(day.get("future")) ? "Upcoming working day"
+                        : day.get("attendance") == null ? "Pending" : value(day.get("attendance")).replace('_', ' ');
+                message.append("\n- ").append(value(day.get("date"))).append(": ").append(status);
+            }
+        }
+        return message.toString();
+    }
+
     private String buildMessage(
             ChatbotToolName toolName,
             Object result
@@ -424,7 +460,7 @@ public class ChatbotOrchestrationService {
             case GET_APPLICABLE_POLICIES -> policyMessage(data);
             case GET_ASSIGNED_LEARNERS -> recordsMessage("Assigned learner roster on " + value(data.get("date"))
                     + " (" + value(data.get("totalAssignments")) + " assignments; showing up to 100)", data);
-            case GET_MY_CALENDAR -> recordsMessage("Your calendar for " + value(data.get("month")), data);
+            case GET_MY_CALENDAR -> calendarMessage(data);
             case GET_UPCOMING_HOLIDAYS -> recordsMessage("Upcoming holidays: " + value(data.get("fromDate"))
                     + " to " + value(data.get("toDate")) + " (" + value(data.get("scope")) + ")", data);
             case GET_MY_PROFILE -> "Your profile: " + value(data.get("fullName"))
@@ -524,7 +560,7 @@ public class ChatbotOrchestrationService {
             return out.toString();
         }
         StringBuilder out = new StringBuilder("Attendance report for ").append(value(data.get("period")));
-        out.append(" — ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
+        out.append(" â€” ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
         appendField(out, data, "presentDays", "Present");
         appendField(out, data, "absentDays", "Absent");
         appendField(out, data, "lateDays", "Late");
@@ -815,6 +851,10 @@ public class ChatbotOrchestrationService {
 
     // Count-based responses
 
+    private String pluralCountLabel(String singular) {
+        return singular.equals("batch") ? "batches" : singular + "s";
+    }
+
     private String countMessage(
             Map<?, ?> data,
             String key,
@@ -834,7 +874,7 @@ public class ChatbotOrchestrationService {
         if (count == 0) {
 
             return "There are currently no "
-                    + singular + "s "
+                    + pluralCountLabel(singular) + " "
                     + "within your authorized access scope.";
         }
 
@@ -843,8 +883,7 @@ public class ChatbotOrchestrationService {
                 + " currently **"
                 + count
                 + "** "
-                + singular
-                + (count == 1 ? "" : "s")
+                + (count == 1 ? singular : pluralCountLabel(singular))
                 + " within your authorized access scope.";
     }
 
