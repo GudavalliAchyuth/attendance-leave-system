@@ -156,7 +156,8 @@ public final class RolePermissionConfiguration {
 
                 DASHBOARD_LEARNER_READ,
 
-                REPORT_READ_OWN
+                REPORT_READ_OWN,
+                REPORT_EXPORT
         ));
 
         return Set.copyOf(permissions);
