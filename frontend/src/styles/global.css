@@ -125,3 +125,9 @@ video {
     scroll-behavior: auto !important;
   }
 }
+
+/* Match chart axes and tooltip surfaces to the active colour scheme. */
+.recharts-cartesian-axis-tick-value { fill: var(--mui-palette-text-secondary); }
+.recharts-legend-item-text { color: var(--mui-palette-text-primary) !important; }
+.recharts-default-tooltip { background-color: var(--mui-palette-background-paper) !important; border-color: var(--mui-palette-divider) !important; color: var(--mui-palette-text-primary); }
+.recharts-tooltip-label { color: var(--mui-palette-text-primary); }

@@ -4,7 +4,7 @@ import {
 } from '@mui/material/styles';
 
 let appTheme = createTheme({
-  cssVariables: true,
+  cssVariables: { colorSchemeSelector: 'class' },
   colorSchemes: {
     light: { palette: {
     mode: 'light',

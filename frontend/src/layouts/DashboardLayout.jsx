@@ -306,11 +306,11 @@ export default function DashboardLayout() {
             px: 1.5,
             py: 1,
             borderRadius: 2,
-            color: '#cbd5e1',
+            color: 'text.secondary',
 
             '&:hover': {
-              backgroundColor: '#1e293b',
-              color: '#ffffff',
+              backgroundColor: 'action.hover',
+              color: 'text.primary',
             },
 
             '&.active': {
@@ -352,8 +352,8 @@ export default function DashboardLayout() {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        backgroundColor: '#0f172a',
-        color: '#ffffff',
+        backgroundColor: 'background.paper',
+        color: 'text.primary',
       }}
     >
       <Toolbar
@@ -372,7 +372,7 @@ export default function DashboardLayout() {
 
           <Typography
             variant="caption"
-            sx={{ color: '#94a3b8' }}
+            sx={{ color: 'text.secondary' }}
           >
             Attendance Portal
           </Typography>
@@ -382,14 +382,14 @@ export default function DashboardLayout() {
           <IconButton
             onClick={closeMobileDrawer}
             aria-label="Close navigation"
-            sx={{ color: '#ffffff' }}
+            sx={{ color: 'text.primary' }}
           >
             <CloseOutlined />
           </IconButton>
         )}
       </Toolbar>
 
-      <Divider sx={{ borderColor: '#334155' }} />
+      <Divider sx={{ borderColor: 'divider' }} />
 
       <Box
         sx={{
@@ -402,7 +402,7 @@ export default function DashboardLayout() {
           variant="caption"
           sx={{
             px: 3,
-            color: '#94a3b8',
+            color: 'text.secondary',
             fontWeight: 600,
           }}
         >
@@ -417,7 +417,7 @@ export default function DashboardLayout() {
           sx={{
             my: 2,
             mx: 2,
-            borderColor: '#334155',
+            borderColor: 'divider',
           }}
         />
 
@@ -425,7 +425,7 @@ export default function DashboardLayout() {
           variant="caption"
           sx={{
             px: 3,
-            color: '#94a3b8',
+            color: 'text.secondary',
             fontWeight: 600,
           }}
         >
@@ -437,7 +437,7 @@ export default function DashboardLayout() {
         </List>
       </Box>
 
-      <Divider sx={{ borderColor: '#334155' }} />
+      <Divider sx={{ borderColor: 'divider' }} />
 
       <Box sx={{ p: 2 }}>
         <ListItemButton
@@ -445,10 +445,10 @@ export default function DashboardLayout() {
           disabled={loggingOut}
           sx={{
             borderRadius: 2,
-            color: '#fca5a5',
+            color: 'error.main',
 
             '&:hover': {
-              backgroundColor: '#450a0a',
+              backgroundColor: 'action.hover',
             },
           }}
         >
@@ -474,7 +474,7 @@ export default function DashboardLayout() {
             display: 'block',
             textAlign: 'center',
             mt: 2,
-            color: '#94a3b8',
+            color: 'text.secondary',
           }}
         >
           Version 1.0.0
