@@ -28,6 +28,9 @@ public class ChatbotToolRegistry {
     ) {}
 
     private static final List<ToolDefinition> TOOLS = List.of(
+            new ToolDefinition(ChatbotToolName.GET_DAILY_REPORT, "Current daily academy or assigned batch report.", null),
+            new ToolDefinition(ChatbotToolName.GET_MONTHLY_REPORT, "Current monthly academy or assigned batch report.", null),
+            new ToolDefinition(ChatbotToolName.GET_MY_REPORT, "Your current monthly personal report.", null),
 
             new ToolDefinition(
                     ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE,
@@ -70,6 +73,14 @@ public class ChatbotToolRegistry {
                     "Retrieve recorded academy-wide activities.",
                     "days"
             ),
+
+            new ToolDefinition(ChatbotToolName.GET_APPLICABLE_POLICIES, "Retrieve current applicable attendance and leave settings.", null),
+            new ToolDefinition(ChatbotToolName.GET_ASSIGNED_LEARNERS, "Retrieve today's assigned learner rosters.", null),
+            new ToolDefinition(ChatbotToolName.GET_MY_CALENDAR, "Retrieve your current month calendar.", null),
+            new ToolDefinition(ChatbotToolName.GET_UPCOMING_HOLIDAYS, "Retrieve global and applicable upcoming holidays for 30 days.", null),
+            new ToolDefinition(ChatbotToolName.GET_MY_PROFILE, "Retrieve your own profile.", null),
+            new ToolDefinition(ChatbotToolName.GET_MY_ATTENDANCE_HISTORY, "Retrieve your current month attendance records.", null),
+            new ToolDefinition(ChatbotToolName.GET_MY_TRAINERS, "Retrieve current trainers for your assigned batch.", null),
 
             new ToolDefinition(
                     ChatbotToolName.GET_MY_DASHBOARD,
@@ -134,6 +145,12 @@ public class ChatbotToolRegistry {
             ),
 
             new ToolDefinition(
+                    ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
+                    "Count leave applications by status within authorized scope.",
+                    null
+            ),
+
+            new ToolDefinition(
                     ChatbotToolName.GET_PENDING_LEAVE_APPLICATIONS,
                     "Retrieve pending leave application counts within the current role's authorized scope.",
                     null
@@ -152,6 +169,9 @@ public class ChatbotToolRegistry {
                     ChatbotToolName.GET_LATEST_PLATFORM_UPDATES,
                     ChatbotToolName.GET_MODULE_UPDATES,
                     ChatbotToolName.GET_MY_RECENT_CHANGES,
+                    ChatbotToolName.GET_APPLICABLE_POLICIES,
+                    ChatbotToolName.GET_UPCOMING_HOLIDAYS,
+                    ChatbotToolName.GET_MY_PROFILE,
                     ChatbotToolName.GET_MY_DASHBOARD,
                     ChatbotToolName.GET_MY_NOTIFICATIONS,
                     ChatbotToolName.GET_PENDING_LEAVE_APPLICATIONS
@@ -163,6 +183,9 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> ADMIN_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
+                    ChatbotToolName.GET_DAILY_REPORT,
+                    ChatbotToolName.GET_MONTHLY_REPORT,
                     ChatbotToolName.GET_ACADEMY_RECENT_CHANGES,
                     ChatbotToolName.GET_ACADEMY_OVERVIEW,
                     ChatbotToolName.GET_UNASSIGNED_LEARNERS,
@@ -175,6 +198,10 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> TRAINER_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
+                    ChatbotToolName.GET_DAILY_REPORT,
+                    ChatbotToolName.GET_MONTHLY_REPORT,
+                    ChatbotToolName.GET_ASSIGNED_LEARNERS,
                     ChatbotToolName.GET_MY_BATCHES
             ));
 
@@ -184,6 +211,10 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> LEARNER_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_MY_REPORT,
+                    ChatbotToolName.GET_MY_CALENDAR,
+                    ChatbotToolName.GET_MY_ATTENDANCE_HISTORY,
+                    ChatbotToolName.GET_MY_TRAINERS,
                     ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY,
                     ChatbotToolName.GET_TODAY_ATTENDANCE,
                     ChatbotToolName.GET_MY_LEAVE_BALANCE,

@@ -419,6 +419,22 @@ public class ChatbotOrchestrationService {
 
         return switch (toolName) {
 
+            case GET_APPLICABLE_POLICIES -> policyMessage(data);
+            case GET_ASSIGNED_LEARNERS -> recordsMessage("Assigned learner roster on " + value(data.get("date"))
+                    + " (" + value(data.get("totalAssignments")) + " assignments; showing up to 100)", data);
+            case GET_MY_CALENDAR -> recordsMessage("Your calendar for " + value(data.get("month")), data);
+            case GET_UPCOMING_HOLIDAYS -> recordsMessage("Upcoming holidays: " + value(data.get("fromDate"))
+                    + " to " + value(data.get("toDate")) + " (" + value(data.get("scope")) + ")", data);
+            case GET_MY_PROFILE -> "Your profile: " + value(data.get("fullName"))
+                    + " (" + value(data.get("username")) + "), role: " + value(data.get("role"))
+                    + ", active: " + value(data.get("active"));
+
+            case GET_DAILY_REPORT, GET_MONTHLY_REPORT -> reportMessage(data);
+            case GET_MY_REPORT -> attendanceMessage(data);
+            case GET_MY_ATTENDANCE_HISTORY -> historyMessage(data);
+
+            case GET_MY_TRAINERS -> trainerMessage(result);
+
             case GET_MY_ATTENDANCE_SUMMARY ->
                     attendanceMessage(data);
 
@@ -430,6 +446,9 @@ public class ChatbotOrchestrationService {
 
             case GET_MY_NOTIFICATIONS ->
                     notificationMessage(data);
+
+            case GET_SCOPED_LEAVE_COUNT -> countMessage(data, "count",
+                    String.valueOf(data.get("status")).toLowerCase(java.util.Locale.ROOT) + " leave application");
 
             case GET_PENDING_LEAVE_APPLICATIONS ->
                     countMessage(
@@ -493,6 +512,65 @@ public class ChatbotOrchestrationService {
                     + "but a readable summary is not "
                     + "available for this request yet.";
         };
+    }
+
+    private String reportMessage(Map<?, ?> data) {
+        if (data.get("reports") instanceof List<?> rows) {
+            StringBuilder out = new StringBuilder("Assigned batch reports for ").append(data.get("period"));
+            if (rows.isEmpty()) out.append("\nNo authorized batch reports found.");
+            for (Object row : rows) if (row instanceof Map<?, ?> report) out.append("\n\n").append(reportMessage(report));
+            return out.toString();
+        }
+        StringBuilder out = new StringBuilder("Attendance report for ").append(value(data.get("period")));
+        out.append(" — ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
+        appendField(out, data, "presentDays", "Present");
+        appendField(out, data, "absentDays", "Absent");
+        appendField(out, data, "lateDays", "Late");
+        appendField(out, data, "approvedLeaveDays", "Approved leave");
+        appendField(out, data, "pendingDays", "Pending");
+        out.append("\nWeighted attendance: ").append(data.get("attendancePercentage") == null ? "N/A" : data.get("attendancePercentage") + "%");
+        if (data.containsKey("averageLearnerAttendance")) out.append("\nAverage learner attendance: ").append(data.get("averageLearnerAttendance") == null ? "N/A" : data.get("averageLearnerAttendance") + "%");
+        if (Boolean.FALSE.equals(data.get("calculationComplete"))) out.append("\nProvisional: attendance records are pending.");
+        return out.toString();
+    }
+
+    private String historyMessage(Map<?, ?> data) {
+        StringBuilder message = new StringBuilder("Attendance records for ")
+                .append(data.get("fromDate")).append(" to ").append(data.get("toDate"));
+        if (data.get("records") instanceof List<?> rows) {
+            if (rows.isEmpty()) message.append("\nNo recorded attendance found.");
+            for (Object item : rows) {
+                if (item instanceof Map<?, ?> row) message.append("\n- ").append(row.get("date"))
+                        .append(" | ").append(row.get("batch")).append(" | ").append(row.get("status"))
+                        .append(" | leave fraction: ").append(value(row.get("leaveFraction")));
+            }
+        }
+        if (Boolean.TRUE.equals(data.get("hasMore"))) message.append("\nShowing first 100 records. See Attendance History for more.");
+        return message.toString();
+    }
+
+    private String recordsMessage(String heading, Map<?, ?> data) {
+        if (!(data.get("records") instanceof List<?> rows) || rows.isEmpty()) return heading + ": no records found.";
+        StringBuilder message = new StringBuilder(heading);
+        for (Object item : rows) {
+            if (item instanceof Map<?, ?> row) {
+                message.append("\n- ");
+                message.append(row.entrySet().stream().filter(entry -> entry.getValue() != null)
+                        .map(entry -> entry.getKey() + ": " + entry.getValue())
+                        .collect(java.util.stream.Collectors.joining(" | ")));
+            }
+        }
+        return message.toString();
+    }
+
+    private String trainerMessage(Object result) {
+        if (!(result instanceof List<?> rows) || rows.isEmpty()) return "No current assigned trainers found.";
+        StringBuilder message = new StringBuilder("Your current assigned trainers:");
+        for (Object item : rows) {
+            if (item instanceof Map<?, ?> row) message.append("\n- ").append(row.get("fullName"))
+                    .append(" | ").append(row.get("trainerCode")).append(" | ").append(row.get("batch"));
+        }
+        return message.toString();
     }
 
     // Attendance summary
@@ -770,6 +848,19 @@ public class ChatbotOrchestrationService {
 
     // Academy overview
 
+    private String policyMessage(Map<?, ?> data) {
+        StringBuilder message = new StringBuilder("**Current academy-wide settings**\n");
+        appendField(message, data, "warningTarget", "Attendance warning target (%)");
+        appendField(message, data, "correctionWindowDays", "Attendance correction window (days)");
+        appendField(message, data, "multipleTrainersAllowed", "Multiple trainers allowed");
+        appendField(message, data, "pastDateLeaveAllowed", "Past-date leave allowed");
+        appendField(message, data, "trainerApprovalEnabled", "Trainer approval enabled");
+        appendField(message, data, "notificationsEnabled", "Notifications enabled");
+        appendField(message, data, "defaultWorkingDays", "Default working days (1=Monday, 7=Sunday)");
+        appendField(message, data, "timezone", "Academy timezone");
+        return message.toString();
+    }
+
     private String academyMessage(Map<?, ?> data) {
 
         StringBuilder message = new StringBuilder(
@@ -805,6 +896,17 @@ public class ChatbotOrchestrationService {
 
         appendField(message, data, "unassignedTrainers",
                 "Unassigned trainers");
+        appendField(message, data, "inactiveUsers", "Inactive users");
+        appendField(message, data, "completedBatches", "Completed batches");
+        appendField(message, data, "inactiveBatches", "Inactive batches");
+        appendField(message, data, "dashboardDate", "Dashboard date");
+        appendField(message, data, "todayEligibleLearners", "Today's eligible learners");
+        appendField(message, data, "todayPresent", "Today present");
+        appendField(message, data, "todayAbsent", "Today absent");
+        appendField(message, data, "todayLate", "Today late");
+        appendField(message, data, "todayOnLeave", "Today on leave");
+        appendField(message, data, "todayPending", "Today pending");
+        appendField(message, data, "pendingLeaveApplications", "Pending leave applications");
 
         return message.toString();
     }

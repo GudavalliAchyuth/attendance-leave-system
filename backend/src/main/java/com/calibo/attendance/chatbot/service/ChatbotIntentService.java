@@ -55,6 +55,23 @@ public class ChatbotIntentService {
 
         boolean leave = text.contains("leave");
 
+        if (containsAny(text, "my monthly attendance report", "my personal attendance report", "my attendance report", "my monthly report", "my personal report")) {
+            return reportSelection(ChatbotToolName.GET_MY_REPORT, question);
+        }
+        if (containsAny(text, "daily attendance report", "today s attendance report", "today attendance report", "daily report")) {
+            return reportSelection(ChatbotToolName.GET_DAILY_REPORT, question);
+        }
+        if (containsAny(text, "monthly attendance report", "monthly report", "average learner attendance", "weighted attendance", "attendance report for batch")) {
+            return reportSelection(ChatbotToolName.GET_MONTHLY_REPORT, question);
+        }
+
+        if (containsAny(text, "current attendance policy", "current leave policy",
+                "applicable policies", "current system settings", "attendance warning target",
+                "attendance threshold", "correction window", "past date leave",
+                "trainer approval enabled", "default working days", "multiple trainers allowed")) {
+            return select(ChatbotToolName.GET_APPLICABLE_POLICIES);
+        }
+
         // =========================================
         // Platform documentation and procedures
         // =========================================
@@ -85,6 +102,22 @@ public class ChatbotIntentService {
         // =========================================
 
         if (leave) {
+
+            // Explicit status counts only; do not reinterpret personal or dated queries.
+            if (!personal && !containsLeaveDate(question)
+                    && !containsAny(text, "batch", "today", "yesterday", "month", "week", "year", "between", "since", "how to")
+                    && containsAny(text, "how many", "count", "number of")
+                    && containsAny(text, "application", "request")) {
+                var statuses = java.util.Arrays.stream(
+                        com.calibo.attendance.common.enums.LeaveStatus.values())
+                        .filter(status -> java.util.regex.Pattern.compile("\\b" + status.name().toLowerCase(Locale.ROOT) + "\\b").matcher(text).find())
+                        .toList();
+                if (statuses.size() == 1 && statuses.get(0) != com.calibo.attendance.common.enums.LeaveStatus.PENDING) {
+                    return select(ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
+                            Map.of("status", statuses.get(0).name()));
+                }
+            }
+
 
             boolean dateSpecific =
                     containsLeaveDate(question);
@@ -252,6 +285,25 @@ public class ChatbotIntentService {
                         ChatbotToolName.GET_MY_LEAVE_BALANCE
                 );
             }
+        }
+
+        if (containsAny(text, "my assigned learners", "learners assigned to me", "my learners", "my batch roster")) {
+            return select(ChatbotToolName.GET_ASSIGNED_LEARNERS);
+        }
+        if (containsAny(text, "my calendar", "my monthly calendar")) {
+            return select(ChatbotToolName.GET_MY_CALENDAR);
+        }
+        if (containsAny(text, "upcoming holidays", "next holiday", "upcoming holiday")) {
+            return select(ChatbotToolName.GET_UPCOMING_HOLIDAYS);
+        }
+        if (containsAny(text, "my profile", "my username", "my account details", "my full name")) {
+            return select(ChatbotToolName.GET_MY_PROFILE);
+        }
+        if (containsAny(text, "my attendance history", "my attendance records", "my daily attendance")) {
+            return select(ChatbotToolName.GET_MY_ATTENDANCE_HISTORY);
+        }
+        if (containsAny(text, "my trainer", "who is my trainer", "trainers assigned to me")) {
+            return select(ChatbotToolName.GET_MY_TRAINERS);
         }
 
         // Today's attendance
@@ -533,6 +585,23 @@ public class ChatbotIntentService {
                 ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE,
                 Map.of("question", question.trim())
         );
+    }
+
+    private ToolSelection reportSelection(ChatbotToolName tool, String question) {
+        String text = question.toLowerCase(Locale.ROOT);
+        var args = new java.util.LinkedHashMap<String, Object>();
+        var batch = java.util.regex.Pattern.compile("\\bbatch[0-9]+\\b").matcher(text);
+        if (batch.find()) {
+            args.put("batchCode", batch.group());
+            if (batch.find()) throw new IllegalArgumentException("Select one batch code at a time.");
+        }
+        var date = java.util.regex.Pattern.compile("\\b\\d{4}-\\d{2}(?:-\\d{2})?\\b").matcher(text);
+        if (date.find()) {
+            args.put("period", date.group());
+            if (date.find()) throw new IllegalArgumentException("Select one report date or month.");
+        } else if (text.contains("last month")) args.put("period", "last month");
+        else if (text.contains("yesterday")) args.put("period", "yesterday");
+        return select(tool, args);
     }
 
     private ToolSelection select(
