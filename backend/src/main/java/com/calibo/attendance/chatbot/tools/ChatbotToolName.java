@@ -29,6 +29,7 @@ public enum ChatbotToolName {
     GET_MY_LEAVE_APPLICATIONS,
     GET_MY_LEAVE_BALANCE,
     GET_PENDING_LEAVE_APPLICATIONS,
+    GET_SCOPED_LEAVE_COUNT,
 
     // Batches and assignments
     GET_MY_BATCHES,
@@ -45,5 +46,8 @@ public enum ChatbotToolName {
     GET_UNASSIGNED_TRAINERS,
 
     // Application policies
+    GET_DAILY_REPORT,
+    GET_MONTHLY_REPORT,
+    GET_MY_REPORT,
     GET_APPLICABLE_POLICIES
 }

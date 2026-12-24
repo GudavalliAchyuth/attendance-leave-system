@@ -15,6 +15,10 @@ import com.calibo.attendance.common.enums.Role;
 import com.calibo.attendance.common.exception.ForbiddenException;
 import com.calibo.attendance.leave.service.LeaveService;
 
+import com.calibo.attendance.assignment.service.AssignmentService;
+import com.calibo.attendance.learner.service.LearnerCalendarService;
+import com.calibo.attendance.holiday.service.HolidayService;
+import com.calibo.attendance.settings.service.SystemSettingsReader;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
@@ -33,6 +37,16 @@ public class ChatbotLiveDataService {
     private final AuthorizationService authorizationService;
     private final LeaveService leaveService;
     private final ChatbotLeaveQueryService leaveQueryService;
+    private final com.calibo.attendance.user.service.ProfileService profileService;
+    private final com.calibo.attendance.learner.service.LearnerAttendanceHistoryService historyService;
+
+    private final AssignmentService assignmentService;
+    private final LearnerCalendarService calendarService;
+    private final HolidayService holidayService;
+    private final SystemSettingsReader settingsReader;
+    private final com.calibo.attendance.report.service.DailyReportService dailyReports;
+    private final com.calibo.attendance.report.service.MonthlyReportService monthlyReports;
+    private final com.calibo.attendance.report.service.IndividualReportService individualReports;
 
     public ChatbotLiveDataService(
             AdminDashboardService adminDashboardService,
@@ -43,7 +57,14 @@ public class ChatbotLiveDataService {
             NotificationService notificationService,
             AuthorizationService authorizationService,
             LeaveService leaveService,
-            ChatbotLeaveQueryService leaveQueryService
+            ChatbotLeaveQueryService leaveQueryService,
+            com.calibo.attendance.user.service.ProfileService profileService,
+            com.calibo.attendance.learner.service.LearnerAttendanceHistoryService historyService,
+            AssignmentService assignmentService, LearnerCalendarService calendarService,
+            HolidayService holidayService, SystemSettingsReader settingsReader,
+            com.calibo.attendance.report.service.DailyReportService dailyReports,
+            com.calibo.attendance.report.service.MonthlyReportService monthlyReports,
+            com.calibo.attendance.report.service.IndividualReportService individualReports
     ) {
 
         this.adminDashboardService =
@@ -69,11 +90,123 @@ public class ChatbotLiveDataService {
         this.leaveService = leaveService;
 
         this.leaveQueryService = leaveQueryService;
+        this.profileService = profileService;
+        this.historyService = historyService;
+        this.assignmentService = assignmentService;
+        this.calendarService = calendarService;
+        this.holidayService = holidayService;
+        this.settingsReader = settingsReader;
+        this.dailyReports = dailyReports;
+        this.monthlyReports = monthlyReports;
+        this.individualReports = individualReports;
     }
 
     // =========================================
     // Role-based dashboard
     // =========================================
+
+    public Map<String, Object> getDailyReport() { return getDailyReport(null); }
+
+    public Map<String, Object> getDailyReport(String period) { return getDailyReport(period, null); }
+
+    public Map<String, Object> getDailyReport(String period, String batchCode) {
+        var today = reportDate(period);
+        if (batchCode != null) {
+            Long batchId = resolveReportBatch(batchCode, java.time.YearMonth.from(today));
+            return dailyProjection(dailyReports.getDailyReport(today, batchId, 0, 1));
+        }
+        var role = authorizationService.getCurrentUser().role();
+        if (role == Role.ADMIN) return dailyProjection(dailyReports.getDailyReport(today, null, 0, 1));
+        if (role != Role.TRAINER) throw new ForbiddenException("Daily report access is unavailable.");
+        var rows = new java.util.ArrayList<Map<String, Object>>();
+        for (var batch : monthlyReports.trainerBatches(java.time.YearMonth.from(today))) {
+            try {
+                rows.add(dailyProjection(dailyReports.getDailyReport(today, batch.id(), 0, 1)));
+            } catch (ForbiddenException ignored) {
+                // A monthly assignment does not necessarily include today.
+            }
+        }
+        return data("period", today, "reports", rows);
+    }
+
+    private Map<String, Object> dailyProjection(com.calibo.attendance.report.dto.DailyReportResponse r) {
+        return data("period", r.reportDate(), "batch", r.batchName(), "presentDays", r.presentCount(),
+                "absentDays", r.absentCount(), "lateDays", r.lateCount(), "approvedLeaveDays", r.onLeaveCount(),
+                "pendingDays", r.pendingCount(), "attendancePercentage", r.attendancePercentage(),
+                "calculationComplete", r.calculationComplete());
+    }
+
+    public Map<String, Object> getMonthlyReport() { return getMonthlyReport(null); }
+
+    public Map<String, Object> getMonthlyReport(String period) { return getMonthlyReport(period, null); }
+
+    public Map<String, Object> getMonthlyReport(String period, String batchCode) {
+        var month = reportMonth(period);
+        if (batchCode != null) {
+            Long batchId = resolveReportBatch(batchCode, month);
+            return monthlyProjection(monthlyReports.getMonthlyReport(month, batchId, 0, 1));
+        }
+        var role = authorizationService.getCurrentUser().role();
+        if (role == Role.ADMIN) return monthlyProjection(monthlyReports.getMonthlyReport(month, null, 0, 1));
+        if (role != Role.TRAINER) throw new ForbiddenException("Monthly report access is unavailable.");
+        var rows = new java.util.ArrayList<Map<String, Object>>();
+        for (var batch : monthlyReports.trainerBatches(month)) {
+            rows.add(monthlyProjection(monthlyReports.getMonthlyReport(month, batch.id(), 0, 1)));
+        }
+        return data("period", month, "reports", rows);
+    }
+
+    private Map<String, Object> monthlyProjection(com.calibo.attendance.report.dto.MonthlyReportResponse r) {
+        var result = new LinkedHashMap<String, Object>(attendanceData(r.summary()));
+        result.put("period", r.month());
+        result.put("batch", r.batchName());
+        result.put("averageLearnerAttendance", r.averageLearnerAttendance());
+        return result;
+    }
+
+    public Map<String, Object> getMyReport() { return getMyReport(null); }
+
+    public Map<String, Object> getMyReport(String period) {
+        var month = reportMonth(period);
+        var today = settingsReader.today();
+        var end = month.equals(java.time.YearMonth.from(today)) ? today : month.atEndOfMonth();
+        var report = individualReports.getOwnReport(month.atDay(1), end, 0, 1);
+        return attendanceData(report.attendanceSummary());
+    }
+
+    private Long resolveReportBatch(String code, java.time.YearMonth month) {
+        var role = authorizationService.getCurrentUser().role();
+        if (role == Role.ADMIN) {
+            var matches = batchService.getBatches(code, null, 0, 100).getContent().stream()
+                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode())).toList();
+            if (matches.size() == 1) return matches.get(0).id();
+        } else if (role == Role.TRAINER) {
+            var matches = monthlyReports.trainerBatches(month).stream()
+                    .filter(batch -> code.equalsIgnoreCase(batch.batchCode())).toList();
+            if (matches.size() == 1) return matches.get(0).id();
+        }
+        throw new ForbiddenException("No authorized report batch matches that code.");
+    }
+
+    private java.time.LocalDate reportDate(String period) {
+        var today = settingsReader.today();
+        if (period == null) return today;
+        if (period.equals("yesterday")) return today.minusDays(1);
+        try { return java.time.LocalDate.parse(period); }
+        catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("Use YYYY-MM-DD for a daily report.");
+        }
+    }
+
+    private java.time.YearMonth reportMonth(String period) {
+        var month = java.time.YearMonth.from(settingsReader.today());
+        if (period == null) return month;
+        if (period.equals("last month")) return month.minusMonths(1);
+        try { return java.time.YearMonth.parse(period); }
+        catch (java.time.DateTimeException e) {
+            throw new IllegalArgumentException("Use YYYY-MM for a monthly report.");
+        }
+    }
 
     public Map<String, Object> getMyDashboard() {
 
@@ -382,6 +515,84 @@ public class ChatbotLiveDataService {
     // Assigned batches
     // =========================================
 
+    public Map<String, Object> getApplicablePolicies() {
+        authorizationService.getCurrentUser();
+        return data(
+                "warningTarget", settingsReader.getWarningTarget(),
+                "correctionWindowDays", settingsReader.getCorrectionWindowDays(),
+                "multipleTrainersAllowed", settingsReader.isMultipleTrainersAllowed(),
+                "pastDateLeaveAllowed", settingsReader.isPastDateLeaveAllowed(),
+                "trainerApprovalEnabled", settingsReader.isTrainerApprovalEnabled(),
+                "notificationsEnabled", settingsReader.isNotificationsEnabled(),
+                "defaultWorkingDays", settingsReader.getDefaultWorkingDays(),
+                "timezone", settingsReader.getTimezone().getId()
+        );
+    }
+
+    public Map<String, Object> getAssignedLearners() {
+        authorizationService.requireTrainer();
+        var today = settingsReader.today();
+        var rows = batchService.getMyBatches().stream().flatMap(batch ->
+                assignmentService.getBatchRoster(batch.id(), today).stream().map(row -> data(
+                        "batch", batch.batchName(), "name", row.learner().fullName(),
+                        "code", row.learner().learnerCode(), "active", row.learner().active())))
+                .toList();
+        return data("date", today, "totalAssignments", rows.size(),
+                "records", rows.stream().limit(100).toList());
+    }
+
+    public Map<String, Object> getMyCalendar() {
+        authorizationService.requireLearner();
+        var calendar = calendarService.getOwnCalendar(null);
+        return data("month", calendar.month(), "records", calendar.days().stream().map(day -> data(
+                "date", day.date(), "batch", day.batchName(), "assigned", day.assigned(),
+                "workingDay", day.workingDay(), "holiday", day.holiday(), "holidayName", day.holidayName(),
+                "future", day.futureDate(), "attendance", day.attendanceStatus(), "leave", day.leaveStatus())).toList());
+    }
+
+    public Map<String, Object> getUpcomingHolidays() {
+        authorizationService.requirePermission(Permission.HOLIDAY_READ);
+        var today = settingsReader.today();
+        var end = today.plusDays(29);
+        var holidays = new java.util.LinkedHashMap<Long, com.calibo.attendance.holiday.dto.HolidayResponse>();
+        holidayService.getCalendar(null, today, end).holidays().forEach(h -> holidays.put(h.id(), h));
+        if (authorizationService.getCurrentUser().role() != Role.ADMIN) {
+            for (var batch : batchService.getMyBatches()) {
+                holidayService.getCalendar(batch.id(), today, end).holidays().forEach(h -> holidays.put(h.id(), h));
+            }
+        }
+        return data("fromDate", today, "toDate", end, "scope", "Global and current assigned batches (admin: global only)",
+                "records", holidays.values().stream().sorted(java.util.Comparator.comparing(com.calibo.attendance.holiday.dto.HolidayResponse::holidayDate))
+                .map(h -> data("date", h.holidayDate(), "name", h.holidayName(),
+                        "scope", h.globalHoliday() ? "Global" : h.batch().batchName())).toList());
+    }
+
+    public Map<String, Object> getMyProfile() {
+        var profile = profileService.getProfile();
+        return data("fullName", profile.fullName(), "username", profile.username(),
+                "role", profile.role(), "active", profile.active());
+    }
+
+    public Map<String, Object> getMyAttendanceHistory() {
+        authorizationService.requireLearner();
+        var history = historyService.getOwnHistory(null, null, 0, 100);
+        return data("fromDate", history.fromDate(), "toDate", history.toDate(),
+                "totalRecords", history.records().totalElements(),
+                "hasMore", history.records().hasNext(),
+                "records", history.records().content().stream().map(row -> data(
+                        "date", row.attendanceDate(), "batch", row.batch().batchName(),
+                        "status", row.status(), "leaveFraction", row.leaveFraction())).toList());
+    }
+
+    public List<Map<String, Object>> getMyTrainers() {
+        authorizationService.requireLearner();
+        return batchService.getMyBatches().stream().flatMap(batch ->
+                batch.trainers().stream().map(trainer -> data(
+                        "batch", batch.batchName(), "fullName", trainer.fullName(),
+                        "trainerCode", trainer.trainerCode(), "specialization", trainer.specialization())))
+                .toList();
+    }
+
     public List<Map<String, Object>> getMyBatches() {
 
         authorizationService.requireAnyRole(
@@ -495,6 +706,15 @@ public class ChatbotLiveDataService {
     // =========================================
     // Role-scoped pending leave applications
     // =========================================
+
+    public Map<String, Object> getScopedLeaveCount(String status) {
+        authorizationService.requireAdminOrTrainer();
+        var leaveStatus = com.calibo.attendance.common.enums.LeaveStatus.valueOf(status);
+        long count = leaveService.getApplications(null, null, leaveStatus, null, 0, 1)
+                .getTotalElements();
+        return data("status", leaveStatus.name(), "count", count,
+                "role", authorizationService.getCurrentUser().role().name());
+    }
 
     public Map<String, Object> getPendingLeaveApplications() {
 

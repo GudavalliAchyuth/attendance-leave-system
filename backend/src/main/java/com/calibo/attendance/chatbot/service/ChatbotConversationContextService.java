@@ -27,6 +27,9 @@ public class ChatbotConversationContextService {
     private static final Set<ChatbotToolName>
             SUPPORTED_CONTEXT_TOOLS = Set.of(
 
+            ChatbotToolName.GET_DAILY_REPORT,
+            ChatbotToolName.GET_MONTHLY_REPORT,
+            ChatbotToolName.GET_MY_REPORT,
             ChatbotToolName.GET_MY_LEAVE_APPLICATIONS,
             ChatbotToolName.GET_MY_LEAVE_BALANCE,
             ChatbotToolName.GET_PENDING_LEAVE_APPLICATIONS,
@@ -157,6 +160,9 @@ public ResolvedContext resolveContext(
         }
 
         return switch (tool) {
+            case GET_DAILY_REPORT -> reportFollowUp(original, "daily attendance report", true);
+            case GET_MONTHLY_REPORT -> reportFollowUp(original, "monthly attendance report", false);
+            case GET_MY_REPORT -> reportFollowUp(original, "my personal attendance report", false);
 
             case GET_MY_LEAVE_APPLICATIONS ->
                     resolveLeaveApplication(original, text);
@@ -506,6 +512,16 @@ private String resolveLeaveApplication(
     // =========================================
     // Detect independent questions
     // =========================================
+
+    private String reportFollowUp(String original, String prefix, boolean daily) {
+        String text = original.toLowerCase(Locale.ROOT).trim();
+        if (text.matches("(?:what about |and |for )?(?:\\d{4}-\\d{2}(?:-\\d{2})?|yesterday|last month|this month|today)[?.]?")) {
+            if (daily && (text.contains("month") || text.matches(".*\\d{4}-\\d{2}[?.]?"))) return original;
+            if (!daily && (text.contains("yesterday") || text.contains("today") || text.matches(".*\\d{4}-\\d{2}-\\d{2}[?.]?"))) return original;
+            return prefix + " " + original;
+        }
+        return original;
+    }
 
     private boolean isIndependentQuestion(String text) {
 

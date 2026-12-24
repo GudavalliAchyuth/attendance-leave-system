@@ -54,7 +54,16 @@ class ChatbotLiveDataServiceTest {
                 mock(NotificationService.class),
                 authorizationService,
                 leaveService,
-                leaveQueryService
+                leaveQueryService,
+                mock(com.calibo.attendance.user.service.ProfileService.class),
+                mock(com.calibo.attendance.learner.service.LearnerAttendanceHistoryService.class),
+                mock(com.calibo.attendance.assignment.service.AssignmentService.class),
+                mock(com.calibo.attendance.learner.service.LearnerCalendarService.class),
+                mock(com.calibo.attendance.holiday.service.HolidayService.class),
+                mock(com.calibo.attendance.settings.service.SystemSettingsReader.class),
+                mock(com.calibo.attendance.report.service.DailyReportService.class),
+                mock(com.calibo.attendance.report.service.MonthlyReportService.class),
+                mock(com.calibo.attendance.report.service.IndividualReportService.class)
         );
     }
 

@@ -119,6 +119,17 @@ public class ChatbotToolExecutor {
             // Live business data
             // =================================
 
+            case GET_DAILY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getDailyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 50) : null); }
+            case GET_MONTHLY_REPORT -> { requireOnly(args, "period", "batchCode"); yield liveDataService.getMonthlyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null, args.containsKey("batchCode") ? requiredText(args, "batchCode", 50) : null); }
+            case GET_MY_REPORT -> { requireOnly(args, "period"); yield liveDataService.getMyReport(args.containsKey("period") ? requiredText(args, "period", 20) : null); }
+            case GET_APPLICABLE_POLICIES -> { requireOnly(args); yield liveDataService.getApplicablePolicies(); }
+            case GET_ASSIGNED_LEARNERS -> { requireOnly(args); yield liveDataService.getAssignedLearners(); }
+            case GET_MY_CALENDAR -> { requireOnly(args); yield liveDataService.getMyCalendar(); }
+            case GET_UPCOMING_HOLIDAYS -> { requireOnly(args); yield liveDataService.getUpcomingHolidays(); }
+            case GET_MY_PROFILE -> { requireOnly(args); yield liveDataService.getMyProfile(); }
+            case GET_MY_ATTENDANCE_HISTORY -> { requireOnly(args); yield liveDataService.getMyAttendanceHistory(); }
+            case GET_MY_TRAINERS -> { requireOnly(args); yield liveDataService.getMyTrainers(); }
+
             case GET_MY_DASHBOARD -> {
 
                 requireOnly(args);
@@ -199,6 +210,11 @@ public class ChatbotToolExecutor {
                 requireOnly(args);
 
                 yield liveDataService.getUnassignedTrainers();
+            }
+
+            case GET_SCOPED_LEAVE_COUNT -> {
+                requireOnly(args, "status");
+                yield liveDataService.getScopedLeaveCount(requiredText(args, "status", 20));
             }
 
             case GET_PENDING_LEAVE_APPLICATIONS -> {
