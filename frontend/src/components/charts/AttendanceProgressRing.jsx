@@ -59,7 +59,7 @@ export default function AttendanceProgressRing({
             r={radius}
             fill="none"
             strokeWidth="9"
-            stroke={theme.palette.divider}
+            stroke={(theme.vars ?? theme).palette.divider}
           />
 
           {valid && percentage > 0 && (
@@ -86,7 +86,7 @@ export default function AttendanceProgressRing({
             textAnchor="middle"
             fontSize="19"
             fontWeight="700"
-            fill={theme.palette.text.primary} style={{ fill: theme.palette.text.primary }}
+            fill={(theme.vars ?? theme).palette.text.primary} style={{ fill: (theme.vars ?? theme).palette.text.primary }}
           >
             {valid ? `${percentage.toFixed(2)}%` : 'N/A'}
           </Box>
@@ -97,7 +97,7 @@ export default function AttendanceProgressRing({
             y="73"
             textAnchor="middle"
             fontSize="10"
-            fill={theme.palette.text.secondary} style={{ fill: theme.palette.text.secondary }}
+            fill={(theme.vars ?? theme).palette.text.secondary} style={{ fill: (theme.vars ?? theme).palette.text.secondary }}
           >
             Attendance
           </Box>

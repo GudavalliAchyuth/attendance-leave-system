@@ -137,3 +137,8 @@ video {
 .recharts-cartesian-axis-tick-value { fill: var(--mui-palette-text-secondary, currentColor); }
 .recharts-legend-wrapper { overflow-wrap: anywhere; }
 .recharts-default-tooltip { white-space: normal !important; max-width: min(260px, calc(100vw - 32px)); }
+
+/* SVG presentation attributes must follow the active MUI color scheme. */
+.recharts-cartesian-axis-tick-value, .recharts-cartesian-axis-tick-value tspan, .recharts-label-list text { fill: var(--mui-palette-text-primary) !important; }
+.recharts-cartesian-grid line, .recharts-cartesian-axis-line, .recharts-cartesian-axis-tick-line { stroke: var(--mui-palette-divider); }
+.recharts-tooltip-cursor:not(line) { fill: var(--mui-palette-action-hover); }

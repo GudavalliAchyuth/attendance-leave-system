@@ -482,17 +482,17 @@ if (isAggregate) {
                             angle={-25}
                             textAnchor="end"
                             height={70}
-                            tick={{ fontSize: 10, fill: theme.palette.text.secondary }}
+                            tick={{ fontSize: 10, fill: (theme.vars ?? theme).palette.text.secondary }}
                           />
 
                         <YAxis
                           allowDecimals={!isDaily}
-                          tick={{ fill: theme.palette.text.secondary, fontSize: 12 }}
-                          domain={[0, (max) => max > 0 ? max * 1.2 : 1]}
-                          width={40}
+                          tick={{ fill: (theme.vars ?? theme).palette.text.secondary, fontSize: 12 }}
+                          domain={[0, (max) => Math.max(1, Math.ceil(max * 1.2))]}
+                          width={52}
                         />
 
-                        <Tooltip content={<AttendanceChartTooltip total={chartTotal} />} />
+                        <Tooltip cursor={{ fill: "var(--mui-palette-action-hover)" }} content={<AttendanceChartTooltip total={chartTotal} />} />
 
                         <Bar
                           isAnimationActive={false}
@@ -510,7 +510,7 @@ if (isAggregate) {
                               fill={item.color}
                             />
                           ))}
-                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill={theme.palette.text.primary} formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
+                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill={(theme.vars ?? theme).palette.text.primary} formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>

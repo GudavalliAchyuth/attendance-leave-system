@@ -40,10 +40,10 @@ export default function ResponsiveChartCard({
             color: 'text.primary',
             mt: 2,
             '& .recharts-cartesian-axis-tick-value, & .recharts-cartesian-axis-tick-value tspan': {
-              fill: `${theme.palette.text.primary} !important`,
+              fill: `${(theme.vars ?? theme).palette.text.primary} !important`,
             },
             '& .recharts-legend-item-text': {
-              color: `${theme.palette.text.primary} !important`,
+              color: `${(theme.vars ?? theme).palette.text.primary} !important`,
             },
           }}
         >

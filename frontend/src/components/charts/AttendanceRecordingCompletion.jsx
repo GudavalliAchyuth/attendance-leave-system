@@ -12,7 +12,6 @@ export default function AttendanceRecordingCompletion({ total, pending }) {
         <LinearProgress variant="determinate" value={percentage} color="primary" aria-label="Attendance Recording Completion" sx={{ height: 10 }} />
         <Typography variant="body2">Resolved: {completed} of {total} | Pending: {pending}</Typography>
         <Typography variant="caption" color="text.secondary">Resolved working learner-days include approved leave. This is not the attendance percentage.</Typography>
-        {pending > 0 && <Typography variant="caption" color="warning.main">Attendance calculation is provisional.</Typography>}
       </>}
       {!valid && <Typography variant="body2" color="text.secondary">No valid working-day totals available.</Typography>}
     </Stack>
