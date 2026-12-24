@@ -786,14 +786,11 @@ AttendanceMapper attendanceMapper,
                         "Maximum history range is 366 days");
             }
 
-            for (LocalDate date = fromDate;
-                    !date.isAfter(toDate);
-                    date = date.plusDays(1)) {
-
-                resourceAuthorizationService
-                        .requireTrainerBatchAccess(
-                                batchId, date);
-            }
+            String query = keyword == null ? "" : keyword.strip();
+            if (query.length() > 100) throw new BadRequestException("Search is limited to 100 characters");
+            var dates = resourceAuthorizationService.requireTrainerHistoryDates(batchId, fromDate, toDate);
+            return attendanceRepository.searchScopedHistory(batchId, dates, status, query,
+                    historyPage(page, size)).map(attendanceMapper::toResponse);
         }
 
         if (keyword == null || keyword.isBlank()) {

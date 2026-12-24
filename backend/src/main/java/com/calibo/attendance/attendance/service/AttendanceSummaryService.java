@@ -88,6 +88,7 @@ public class AttendanceSummaryService {
         SummaryData(Map<CalendarKey, Boolean> holidays) { this.holidays = holidays; }
 
 
+        private java.util.Set<LocalDate> authorizedDates;
         private long holidayDays;
         private long nonWorkingDays;
 
@@ -209,24 +210,8 @@ public class AttendanceSummaryService {
 
         if (!authorizationService.getCurrentUser().isAdmin()) {
 
-            if (end.isBefore(start)) {
-
-                resourceAuthorizationService
-                        .requireTrainerBatchAccess(
-                                batchId,
-                                settingsReader.today());
-
-            } else {
-
-                for (LocalDate date = start;
-                        !date.isAfter(end);
-                        date = date.plusDays(1)) {
-
-                    resourceAuthorizationService
-                            .requireTrainerBatchAccess(
-                                    batchId, date);
-                }
-            }
+            data.authorizedDates = resourceAuthorizationService.requireTrainerHistoryDates(
+                    batchId, fromDate, toDate);
         }
 
         if (end.isBefore(start)) {
@@ -237,13 +222,9 @@ public class AttendanceSummaryService {
         Map<AttendanceKey, Attendance> records =
                 new HashMap<>();
 
-        attendanceRepository.searchAttendance(
-                        start,
-                        end,
-                        batchId,
-                        null,
-                        null,
-                        Pageable.unpaged())
+        (data.authorizedDates == null
+                ? attendanceRepository.searchAttendance(start, end, batchId, null, null, Pageable.unpaged())
+                : attendanceRepository.searchScopedHistory(batchId, data.authorizedDates, null, "", Pageable.unpaged()))
                 .forEach(attendance ->
                         records.put(
                                 keyOf(attendance),
@@ -326,6 +307,8 @@ public class AttendanceSummaryService {
         for (LocalDate date = start;
                 !date.isAfter(end);
                 date = date.plusDays(1)) {
+
+            if (data.authorizedDates != null && !data.authorizedDates.contains(date)) continue;
 
             if (!workingDayService.isScheduledWorkingDay(
                     batch, date)) {
