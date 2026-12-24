@@ -33,6 +33,9 @@ import {
 } from 'recharts';
 
 import KpiCard from '@/components/common/KpiCard';
+import AttendanceRecordingCompletion from '@/components/charts/AttendanceRecordingCompletion';
+import AttendanceChartTooltip from '@/components/charts/AttendanceChartTooltip';
+import { ATTENDANCE_CHART_COLORS, formatDistributionPercentage } from '@/components/charts/attendanceChartConfig';
 
 function formatPercentage(value) {
   return value == null
@@ -52,31 +55,31 @@ function buildDailyMetrics(report) {
       title: 'Present',
       value: report?.presentCount,
       icon: CheckCircleOutlined,
-      color: '#16a34a',
+      color: ATTENDANCE_CHART_COLORS.present,
     },
     {
       title: 'Absent',
       value: report?.absentCount,
       icon: CancelOutlined,
-      color: '#dc2626',
+      color: ATTENDANCE_CHART_COLORS.absent,
     },
     {
       title: 'Late',
       value: report?.lateCount,
       icon: AccessTimeOutlined,
-      color: '#d97706',
+      color: ATTENDANCE_CHART_COLORS.late,
     },
     {
       title: 'On Leave',
       value: report?.onLeaveCount,
       icon: EventAvailableOutlined,
-      color: '#0284c7',
+      color: ATTENDANCE_CHART_COLORS.leave,
     },
     {
       title: 'Pending',
       value: report?.pendingCount,
       icon: PendingActionsOutlined,
-      color: '#64748b',
+      color: ATTENDANCE_CHART_COLORS.pending,
     },
     {
       title: 'Half-day Leave',
@@ -107,31 +110,31 @@ function buildSummaryMetrics(summary) {
       title: 'Present Days',
       value: summary?.presentDays,
       icon: CheckCircleOutlined,
-      color: '#16a34a',
+      color: ATTENDANCE_CHART_COLORS.present,
     },
     {
       title: 'Absent Days',
       value: summary?.absentDays,
       icon: CancelOutlined,
-      color: '#dc2626',
+      color: ATTENDANCE_CHART_COLORS.absent,
     },
     {
       title: 'Late Days',
       value: summary?.lateDays,
       icon: AccessTimeOutlined,
-      color: '#d97706',
+      color: ATTENDANCE_CHART_COLORS.late,
     },
     {
       title: 'Approved Leave Days',
       value: summary?.approvedLeaveDays,
       icon: EventAvailableOutlined,
-      color: '#0284c7',
+      color: ATTENDANCE_CHART_COLORS.leave,
     },
     {
       title: 'Pending Days',
       value: summary?.pendingDays,
       icon: PendingActionsOutlined,
-      color: '#64748b',
+      color: ATTENDANCE_CHART_COLORS.pending,
     },
     {
       title: 'Eligible Attendance Days',
@@ -155,27 +158,27 @@ function buildDailyChart(report) {
     {
       name: 'Present',
       value: Number(report?.presentCount ?? 0),
-      color: '#16a34a',
+      color: ATTENDANCE_CHART_COLORS.present,
     },
     {
       name: 'Absent',
       value: Number(report?.absentCount ?? 0),
-      color: '#dc2626',
+      color: ATTENDANCE_CHART_COLORS.absent,
     },
     {
       name: 'Late',
       value: Number(report?.lateCount ?? 0),
-      color: '#d97706',
+      color: ATTENDANCE_CHART_COLORS.late,
     },
     {
       name: 'On Leave',
       value: Number(report?.onLeaveCount ?? 0),
-      color: '#0284c7',
+      color: ATTENDANCE_CHART_COLORS.leave,
     },
     {
       name: 'Pending',
       value: Number(report?.pendingCount ?? 0),
-      color: '#94a3b8',
+      color: ATTENDANCE_CHART_COLORS.pending,
     },
   ];
 }
@@ -185,28 +188,28 @@ function buildSummaryChart(summary) {
     {
       name: 'Attended',
       value: Number(summary?.attendedDays ?? 0),
-      color: '#16a34a',
+      color: ATTENDANCE_CHART_COLORS.present,
     },
     {
       name: 'Absent',
       value: Number(
         summary?.absentEquivalentDays ?? 0
       ),
-      color: '#dc2626',
+      color: ATTENDANCE_CHART_COLORS.absent,
     },
     {
       name: 'Approved Leave',
       value: Number(
         summary?.approvedLeaveDays ?? 0
       ),
-      color: '#0284c7',
+      color: ATTENDANCE_CHART_COLORS.leave,
     },
     {
       name: 'Pending',
       value: Number(
         summary?.pendingEquivalentDays ?? 0
       ),
-      color: '#94a3b8',
+      color: ATTENDANCE_CHART_COLORS.pending,
     },
   ];
 }
@@ -260,7 +263,7 @@ if (isAggregate) {
   );
 
   const chartTotal = pieData.reduce((total, item) => total + item.value, 0);
-  const share = (value) => chartTotal > 0 ? `${(value / chartTotal * 100).toFixed(1)}%` : "0.0%";
+  const share = (value) => formatDistributionPercentage(value, chartTotal);
 
   const calculationComplete = isDaily
     ? report?.calculationComplete
@@ -325,6 +328,17 @@ if (isAggregate) {
           />
         ))}
       </Box>
+
+      {report && (isDaily || summary) && (
+        <Card sx={{ minWidth: 0 }}>
+          <CardContent>
+            <AttendanceRecordingCompletion
+              total={isDaily ? chartTotal : summary.workingDays}
+              pending={isDaily ? report.pendingCount : summary.pendingDays}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {report && !isDaily && summary && (
   <Card sx={{ minWidth: 0 }}>
@@ -469,7 +483,7 @@ if (isAggregate) {
                           width={32}
                         />
 
-                        <Tooltip />
+                        <Tooltip content={<AttendanceChartTooltip total={chartTotal} />} />
 
                         <Bar
                           isAnimationActive={false}
@@ -545,7 +559,7 @@ if (isAggregate) {
                         ))}
                       </Pie>
 
-                      <Tooltip />
+                      <Tooltip content={<AttendanceChartTooltip total={chartTotal} />} />
                     </PieChart>
                   </ResponsiveContainer>
                 </Box>

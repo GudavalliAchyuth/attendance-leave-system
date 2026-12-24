@@ -35,8 +35,7 @@ import {
   HistoryOutlined,
   RefreshOutlined,
   SwapHorizOutlined,
-  EventBusyOutlined,
-  EventAvailableOutlined,
+  EditCalendarOutlined,
 } from '@mui/icons-material';
 
 import { useSearchParams } from 'react-router-dom';
@@ -689,33 +688,12 @@ export default function AssignmentManagementPage() {
                                 </Tooltip>
                               )}
 
-                            {selectedBatch.status === 'ACTIVE' && record.assignedTo &&
-                              record.assignedTo >= today && record.assignedTo < selectedBatch.endDate && (
-                                <Tooltip title="Extend assignment">
-                                  <IconButton size="small" color="primary" aria-label="Extend assignment"
-                                    onClick={() => setForm({ mode: 'extend', role, assignment: record })}>
-                                    <EventAvailableOutlined fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                            )}
-
                             {canEnd && (
-                              <Tooltip title="Set last day in batch">
-                                <IconButton
-                                  size="small"
-                                  color="error"
-                                  aria-label="Set last day in batch"
-                                  onClick={() =>
-                                    setForm({
-                                      mode: 'end',
-                                      role,
-                                      assignment: record,
-                                    })
-                                  }
-                                >
-                                  <EventBusyOutlined
-                                    fontSize="small"
-                                  />
+                              <Tooltip title="Edit Batch End Date">
+                                <IconButton size="small" color="primary"
+                                  aria-label="Edit Batch End Date"
+                                  onClick={() => setForm({ mode: 'editEnd', role, assignment: record })}>
+                                  <EditCalendarOutlined fontSize="small" />
                                 </IconButton>
                               </Tooltip>
                             )}

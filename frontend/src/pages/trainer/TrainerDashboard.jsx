@@ -1,3 +1,6 @@
+import AttendanceTrendPanel from '@/components/charts/AttendanceTrendPanel';
+import { ATTENDANCE_CHART_COLORS as COLORS } from '@/components/charts/attendanceChartConfig';
+import AttendanceChartTooltip from '@/components/charts/AttendanceChartTooltip';
 import useDashboard from '@/services/useDashboard';
 
 import {
@@ -333,14 +336,14 @@ export default function TrainerDashboard() {
 
                     <YAxis width={42} allowDecimals={false} />
 
-                    <Tooltip />
+                    <Tooltip content={<AttendanceChartTooltip />} />
                     <Legend />
 
                     <Bar
                       isAnimationActive={false}
                       dataKey="Present"
                       stackId="attendance"
-                      fill="#16a34a">
+                      fill={COLORS.present}>
                       <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
                     </Bar>
 
@@ -348,7 +351,7 @@ export default function TrainerDashboard() {
                       isAnimationActive={false}
                       dataKey="Absent"
                       stackId="attendance"
-                      fill="#dc2626">
+                      fill={COLORS.absent}>
                       <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
                     </Bar>
 
@@ -356,7 +359,7 @@ export default function TrainerDashboard() {
                       isAnimationActive={false}
                       dataKey="Late"
                       stackId="attendance"
-                      fill="#d97706">
+                      fill={COLORS.late}>
                       <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
                     </Bar>
 
@@ -364,7 +367,7 @@ export default function TrainerDashboard() {
                       isAnimationActive={false}
                       dataKey="On Leave"
                       stackId="attendance"
-                      fill="#0284c7">
+                      fill={COLORS.leave}>
                       <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
                     </Bar>
 
@@ -372,7 +375,7 @@ export default function TrainerDashboard() {
                       isAnimationActive={false}
                       dataKey="Pending"
                       stackId="attendance"
-                      fill="#94a3b8">
+                      fill={COLORS.pending}>
                       <LabelList position="center" fill="#ffffff" fontSize={11} formatter={(value) => Number(value) > 0 ? value : ""} />
                     </Bar>
                   </BarChart>
@@ -401,6 +404,18 @@ export default function TrainerDashboard() {
           )}
         </CardContent>
       </Card>
+
+      {data && (
+        <AttendanceTrendPanel
+          revision={data.generatedAt}
+          comparisonRows={batches.map(item => ({
+            id: item.batch?.id,
+            label: item.batch?.batchCode ?? 'Batch',
+            percentage: item.attendancePercentage ?? null,
+            provisional: (item.pendingCount ?? 0) > 0,
+          }))}
+        />
+      )}
 
       <Card>
         <CardContent>
