@@ -38,6 +38,8 @@ public class ChatbotOrchestrationService {
     private final ChatbotToolExecutor toolExecutor;
     private final ChatbotLeaveResponseService leaveResponseService;
     private final ChatbotLiveDataService liveDataService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChatbotLlmService llmService;
 
     public ChatbotOrchestrationService(
             ChatbotIntentService intentService,
@@ -335,6 +337,8 @@ public class ChatbotOrchestrationService {
                                     result
                             )
                             : focusedMessage(toolName, result, normalizedQuestion);
+            String explanation = llmService == null ? null : llmService.improve(toolName, normalizedQuestion, message).orElse(null);
+            if (explanation != null) message += "\n\nAI explanation: " + explanation;
 
             return response(
                     true,

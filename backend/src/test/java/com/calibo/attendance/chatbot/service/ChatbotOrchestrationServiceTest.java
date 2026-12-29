@@ -640,4 +640,19 @@ void shouldHideNonexistentApplicationDetails() {
         assertTrue(result.get("message").toString().startsWith("Attendance report for 2026-12 \u2014 Java Full Stack Batch"));
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "RUN_OLLAMA_TESTS", matches = "true")
+    void liveOllamaAddsExplanationToChatbotResponse() {
+        var llm = new ChatbotLlmService();
+        org.springframework.test.util.ReflectionTestUtils.setField(llm, "provider", "ollama");
+        org.springframework.test.util.ReflectionTestUtils.setField(llm, "model", System.getenv("CHATBOT_LLM_MODEL"));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_AVAILABLE_MODULES), anyMap())).thenReturn(List.of(Map.of("moduleName", "Attendance", "description", "Tracks attendance")));
+        var result = service.processQuestion("Show available modules");
+        assertEquals("SUCCESS", result.get("status"));
+        var message = result.get("message").toString();
+        System.out.println(message);
+        assertTrue(message.contains("Attendance"));
+        assertTrue(message.contains("AI explanation:"));
+    }
 }
