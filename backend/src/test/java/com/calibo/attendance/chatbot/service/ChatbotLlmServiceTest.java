@@ -53,14 +53,14 @@ class ChatbotLlmServiceTest {
         ReflectionTestUtils.setField(service, "provider", "openrouter");
         ReflectionTestUtils.setField(service, "allowCloud", true);
         HttpResponse<String> response = mock(HttpResponse.class);
-        when(client.send(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
-                .thenReturn(response);
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(response));
         when(response.statusCode()).thenReturn(200);
         when(response.body()).thenReturn("{\"choices\":[{\"message\":{\"content\":\"cloud explanation\"}}]}");
         assertEquals("cloud explanation",
                 service.improve(ChatbotToolName.GET_AVAILABLE_MODULES, "private question", "reference").orElseThrow());
         var captor = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
-        verify(client).send(captor.capture(), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
+        verify(client).sendAsync(captor.capture(), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
         assertEquals("https://openrouter.ai/api/v1/chat/completions", captor.getValue().uri().toString());
         assertEquals("Bearer test-key", captor.getValue().headers().firstValue("Authorization").orElseThrow());
 
@@ -110,4 +110,22 @@ class ChatbotLlmServiceTest {
         assertTrue(service.route("How am I doing?").isEmpty());
         assertTrue(service.route("How am I doing?").isEmpty());
     }
+    
+    @Test void openRouterFailuresAndInvalidOutputReturnNoRoute() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        ReflectionTestUtils.setField(service, "allowQuestionCloud", true);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(429, 503, 200);
+        when(response.body()).thenReturn("invalid", "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"TODAY\"}}]}",
+                "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"TODAY\"}}]}");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new java.net.http.HttpTimeoutException("timeout")))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(response));
+        assertTrue(service.route("Mark attendance today").isEmpty());
+        assertTrue(service.route("Attendance for LRN123").isEmpty());
+        verifyNoInteractions(client);
+        for (int i = 0; i < 5; i++) assertTrue(service.route("my attendance today").isEmpty());
+        assertEquals(ChatbotToolName.GET_TODAY_ATTENDANCE, service.route("my attendance today").orElseThrow());
     }
+}
