@@ -27,6 +27,7 @@ public class ChatbotLlmService {
     private boolean allowCloud;
     @Value("${CHATBOT_LLM_ALLOW_QUESTION_CLOUD:false}")
     private boolean allowQuestionCloud;
+    private static final int CLOUD_TIMEOUT_SECONDS = 6;
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -73,6 +74,10 @@ public class ChatbotLlmService {
                         + " Input consists of filtered topic words. Synonyms for one metric are one topic."
                         + " Organization-wide account counts use OVERVIEW. Personal summaries use DASHBOARD.";
             }
+            // Filtering must not silently discard an explicit date, learner code or write request.
+            if (cloud && question.toLowerCase(java.util.Locale.ROOT).matches(
+                    "(?s).*(?:[0-9]|\\b(?:delete|edit|mark|correct|cancel|approve|reject|create|update|remove|submit|apply)\\b).*"))
+                return Optional.empty();
             String input = local ? question : tokens(question);
             if (input.isBlank()) return Optional.empty();
             return chat(local, system, input, true).flatMap(ChatbotLlmService::parseRoute);
@@ -136,10 +141,10 @@ public class ChatbotLlmService {
     }
 
     // Bound the full response, including a provider that sends headers but stalls on the body.
-    private HttpResponse<String> timedRoute(HttpRequest request) throws Exception {
+    private HttpResponse<String> timedCloudRequest(HttpRequest request) throws Exception {
         var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            return pending.get(16, java.util.concurrent.TimeUnit.SECONDS);
+            return pending.get(CLOUD_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
         } finally {
             if (!pending.isDone()) pending.cancel(true);
         }
@@ -166,23 +171,23 @@ public class ChatbotLlmService {
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
                 .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 20 : (routing ? 16 : 8)))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 20 : CLOUD_TIMEOUT_SECONDS))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         if (!local)
             builder.header("Authorization", "Bearer " + apiKey);
-        HttpResponse<String> response = (local || !routing) ? client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
-                : timedRoute(builder.build());
+        HttpResponse<String> response = local ? client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+                : timedCloudRequest(builder.build());
         int status = response.statusCode();
         if (status < 200 || status >= 300)
             return Optional.empty();
         JsonNode root = mapper.readTree(response.body());
         String output = (local ? root.path("message").path("content")
                 : root.path("choices").path(0).path("message").path("content")).asText("");
-        if (!local && routing) {
+        if (!local) {
             var choice = root.path("choices").path(0);
             String finish = choice.path("finish_reason").asText("");
             if (!finish.isEmpty() && !"stop".equals(finish)) return Optional.empty();
-            return decodeRoute(output);
+            if (routing) return decodeRoute(output);
         }
         return output.isBlank() ? Optional.empty() : Optional.of(output);
 
