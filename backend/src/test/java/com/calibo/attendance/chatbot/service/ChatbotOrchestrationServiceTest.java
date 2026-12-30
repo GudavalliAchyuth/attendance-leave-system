@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.chatbot.service;
 
 import com.calibo.attendance.chatbot.tools.ChatbotToolName;
@@ -701,4 +700,52 @@ void dashboardShowsAttendanceLeaveCount() {
         assertTrue(result.get("message").toString().contains("On leave today (attendance):** 3"));
         verify(toolRegistry).isAllowed(ChatbotToolName.GET_MY_DASHBOARD);
 }
+
+    @Test void combinedQuestionsUseFreshAuthorizedRecordsWithoutAI() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_TODAY_ATTENDANCE), anyMap()))
+                .thenReturn(Map.of("lateDays", 1), Map.of("presentDays", 1));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_LEAVE_BALANCE), anyMap()))
+                .thenReturn(Map.of("totalApprovedLeave", 2));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_UPCOMING_HOLIDAYS), anyMap()))
+                .thenReturn(Map.of("holidayCount", 1, "distinctDates", 1, "records", List.of()));
+        String question = "Show my attendance today, leave balance and upcoming holidays?";
+        String first = service.processQuestion(question).get("message").toString();
+        assertTrue(first.contains("Late") && first.contains("Approved leave days") && first.contains("Holiday entries: 1"), first);
+        assertTrue(service.processQuestion(question).get("message").toString().contains("Present"));
+        verifyNoInteractions(llm);
+    }
+
+    @Test void combinedRequestsCheckAllPermissionsBeforeReading() {
+        when(toolRegistry.isAllowed(ChatbotToolName.GET_MY_LEAVE_BALANCE)).thenReturn(false);
+        assertEquals("ACCESS_DENIED", service.processQuestion("My attendance today and leave balance").get("status"));
+        verifyNoInteractions(toolExecutor);
+    }
+
+    @Test void failedLookupIsNeverAnEmptyResult() {
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_TODAY_ATTENDANCE), anyMap()))
+                .thenThrow(new IllegalStateException("private database details"));
+        var result = service.processQuestion("Was I late today?");
+        assertEquals("PROCESSING_ERROR", result.get("status"));
+        assertFalse(result.toString().contains("private database details"));
+    }
+
+    @Test void providerExceptionPreservesRuleBasedAnswer() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenThrow(new IllegalStateException());
+        when(llm.improve(any(), anyString(), anyString())).thenThrow(new IllegalStateException());
+        when(toolExecutor.execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap())).thenReturn(Map.of());
+        assertEquals("SUCCESS", service.processQuestion("xyzzy").get("status"));
+        verify(toolExecutor).execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap());
+    }
+
+    @Test void trainerLeaveRosterDistinguishesUnavailableDownloads() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.TRAINER);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_LEAVE_ROSTER), anyMap()))
+                .thenReturn(Map.of("summary", "Today", "records", List.of(Map.of("learner", "Example", "document", false))));
+        var result = service.processQuestion("List students on leave today");
+        assertTrue(result.get("message").toString().contains("No document available to download"));
+    }
 }
