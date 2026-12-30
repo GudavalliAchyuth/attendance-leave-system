@@ -110,7 +110,18 @@ class ChatbotLlmServiceTest {
         assertTrue(service.route("How am I doing?").isEmpty());
         assertTrue(service.route("How am I doing?").isEmpty());
     }
-    
+    @Test void cloudOptInStillKeepsLearnerRecordsLocal() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        ReflectionTestUtils.setField(service, "allowQuestionCloud", true);
+        for (var tool : java.util.List.of(ChatbotToolName.GET_TODAY_ATTENDANCE,
+                ChatbotToolName.GET_LEARNER_DETAILS, ChatbotToolName.GET_LEAVE_ROSTER,
+                ChatbotToolName.GET_MY_LEAVE_BALANCE)) {
+            assertTrue(service.improve(tool, "show records", "private record").isEmpty());
+        }
+        verifyNoInteractions(client);
+    }
+
     @Test void openRouterFailuresAndInvalidOutputReturnNoRoute() {
         ReflectionTestUtils.setField(service, "provider", "openrouter");
         ReflectionTestUtils.setField(service, "allowCloud", true);
