@@ -57,3 +57,13 @@ The bulk tools cover learner creation, trainer creation, batch creation and assi
 | `docs/` | Setup, recovery and verification instructions |
 
 To stop the stack while keeping the database, run `node .\docker-local\run.mjs stop`. To start again, run `node .\docker-local\run.mjs up`.
+
+## Contributing
+
+Issues and pull requests are welcome for bug fixes, documentation, and improvements.
+
+- Check existing issues; for a bug, include steps to reproduce.
+- Fork the repository and make a focused change on a branch.
+- Follow the setup and verification instructions in `docs/`, and describe the changes and tests in your pull request.
+
+Use test data. Do not include credentials or personal information in issues, screenshots, logs, or commits.
