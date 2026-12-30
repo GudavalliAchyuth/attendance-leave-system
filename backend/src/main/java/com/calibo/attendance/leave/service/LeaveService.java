@@ -84,6 +84,13 @@ public class LeaveService {
 
     public LeaveDocument readDocument(Long leaveId) {
         var application = findLeave(leaveId);
+        requireDocumentAccess(application);
+        var document = entityManager.find(LeaveDocument.class, leaveId);
+        if (document == null) throw new ResourceNotFoundException("Document not found");
+        return document;
+    }
+
+    private void requireDocumentAccess(LeaveApplication application) {
         requireReadAccess(application);
         if (authorizationService.getCurrentUser().isTrainer()) {
             var days = leaveAttendanceService.getWorkingDates(application.getLearner().getId(),
@@ -92,9 +99,72 @@ public class LeaveService {
             days.forEach((day, batch) ->
                     resourceAuthorizationService.requireTrainerBatchAccess(batch.getId(), day));
         }
-        var document = entityManager.find(LeaveDocument.class, leaveId);
-        if (document == null) throw new ResourceNotFoundException("Document not found");
-        return document;
+    }
+
+    public record ChatLeaves(long applications, long learners, List<LeaveResponse> rows) {}
+
+    public ChatLeaves chatLeaves(LocalDate from, LocalDate to, LeaveStatus status, String code, int page, boolean submitted) {
+        authorizationService.requirePermission(Permission.CHATBOT_ACCESS);
+        var params = new HashMap<String,Object>();
+        String filter = " from LeaveApplication la where 1=1";
+        switch (authorizationService.getCurrentUser().role()) {
+            case LEARNER -> {
+                authorizationService.requirePermission(Permission.LEAVE_READ_OWN);
+                if (code != null) throw new ForbiddenException("Personal only");
+                filter += " and la.learner.id = :owner";
+                params.put("owner", resourceAuthorizationService.getCurrentLearnerId());
+            }
+            case TRAINER -> {
+                authorizationService.requirePermission(Permission.LEAVE_READ_ASSIGNED);
+                params.put("trainer", resourceAuthorizationService.getCurrentTrainerId());
+                params.put("today", settingsReader.today());
+                filter += """
+                         and exists (select lb.id from LearnerBatch lb, TrainerBatch tb
+                           where lb.learner.id=la.learner.id and tb.batch.id=lb.batch.id
+                           and tb.trainer.id=:trainer
+                           and lb.assignedFrom<=:today and (lb.assignedTo is null or lb.assignedTo>=:today)
+                           and tb.assignedFrom<=:today and (tb.assignedTo is null or tb.assignedTo>=:today))
+                        """;
+            }
+            case ADMIN -> authorizationService.requirePermission(Permission.LEAVE_READ_ALL);
+            default -> throw new ForbiddenException("Unavailable");
+        }
+        if (from != null && to != null && submitted) {
+            filter += " and la.submittedAt>=:afterDate and la.submittedAt<:beforeDate";
+            params.put("afterDate",from.atStartOfDay(settingsReader.getTimezone()).toInstant());
+            params.put("beforeDate",to.plusDays(1).atStartOfDay(settingsReader.getTimezone()).toInstant());
+        } else if (from != null && to != null) {
+            filter += " and la.fromDate<=:endDate and la.toDate>=:startDate";
+            params.put("startDate",from);
+            params.put("endDate",to);
+        }
+        if (code != null) {
+            filter += " and lower(la.learner.learnerCode)=:code";
+            params.put("code",code);
+        }
+        if (status != null) {
+            filter += " and la.status=:status";
+            params.put("status",status);
+        }
+        var totals = entityManager.createQuery("select count(la), count(distinct la.learner.id)" + filter, Object[].class);
+        var records = entityManager.createQuery("select la" + filter + " order by la.submittedAt desc, la.id desc", LeaveApplication.class);
+        params.forEach((k,v) -> {
+            totals.setParameter(k,v);
+            records.setParameter(k,v);
+        });
+        var counts = totals.getSingleResult();
+        var rows = records.setFirstResult(20*(page-1)).setMaxResults(20).getResultList().stream()
+                .map(a -> { requireReadAccess(a); return toResponse(a); }).toList();
+        return new ChatLeaves((Long)counts[0],(Long)counts[1],rows);
+    }
+
+    public boolean canDownloadForChat(Long id) {
+        try {
+            requireDocumentAccess(findLeave(id));
+            return true;
+        } catch (ForbiddenException | ResourceNotFoundException denied) {
+            return false;
+        }
     }
 
     public record LeaveCalendar(LocalDate today, LocalDate from, LocalDate to,
@@ -616,4 +686,32 @@ public Page<LeaveResponse> searchOwnApplications(
                 ? null
                 : value.strip();
     }
+
+    public record ChatPerson(Long id,String name,String code) {}
+
+    // Match only people visible in the signed-in user's current leave scope.
+    public List<ChatPerson> chatPeople(String target) {
+        authorizationService.requireAdminOrTrainer();
+        authorizationService.requirePermission(Permission.CHATBOT_ACCESS);
+        boolean admin = authorizationService.getCurrentUser().isAdmin();
+        authorizationService.requirePermission(admin ? Permission.LEAVE_READ_ALL : Permission.LEAVE_READ_ASSIGNED);
+        String scope = admin ? "" : """
+                 and exists (select lb.id from LearnerBatch lb, TrainerBatch tb
+                    where lb.learner.id=l.id and tb.batch.id=lb.batch.id and tb.trainer.id=:trainer
+                    and lb.assignedFrom<=:today and (lb.assignedTo is null or lb.assignedTo>=:today)
+                    and tb.assignedFrom<=:today and (tb.assignedTo is null or tb.assignedTo>=:today))
+                """;
+        var query=entityManager.createQuery("""
+                select l from Learner l where
+                (lower(l.learnerCode)=:target or lower(l.user.fullName)=:target)
+                """ + scope, Learner.class).setParameter("target",target.toLowerCase(Locale.ROOT)).setMaxResults(2);
+        if (!admin) {
+            query.setParameter("trainer",resourceAuthorizationService.getCurrentTrainerId());
+            query.setParameter("today",settingsReader.today());
+        }
+        return query.getResultList().stream().map(l ->
+                new ChatPerson(l.getId(),l.getUser().getFullName(),l.getLearnerCode())).toList();
+    }
+
+
 }

@@ -655,4 +655,50 @@ void shouldHideNonexistentApplicationDetails() {
         assertTrue(message.contains("Attendance"));
         assertTrue(message.contains("AI explanation:"));
     }
+    @Test
+    void llmRouteUsesFreshAuthorizedAttendance() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.of(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY), anyMap())).thenReturn(
+                Map.of("available", true, "attendancePercentage", 92.5, "presentDays", 37, "workingDays", 40),
+                Map.of("available", true, "attendancePercentage", 80.0, "presentDays", 32, "workingDays", 40));
+                var first = service.processQuestion("xyzzy");
+                var second = service.processQuestion("xyzzy");
+                assertEquals("SUCCESS", first.get("status"));
+                assertTrue(first.get("message").toString().contains("92.5%"));
+                assertTrue(second.get("message").toString().contains("80.0%"));
+                verify(toolRegistry, times(2)).isAllowed(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY);
+                verify(toolExecutor, times(2)).execute(eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY), anyMap());
+        }
+@Test
+void llmRouteStillRequiresRolePermission() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.of(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY));
+        when(toolRegistry.isAllowed(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY)).thenReturn(false);
+        var result = service.processQuestion("xyzzy");
+        assertEquals("ACCESS_DENIED", result.get("status"));
+        verifyNoInteractions(toolExecutor);
+}
+@Test
+void fallsBackToRulesWhenLlmHasNoRoute() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.empty());
+        when(toolExecutor.execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap())).thenReturn(Map.of());
+        service.processQuestion("xyzzy");
+        verify(toolExecutor).execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap());
+}
+
+@Test
+void dashboardShowsAttendanceLeaveCount() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.ADMIN);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_DASHBOARD), anyMap()))
+                        .thenReturn(Map.of("available", true, "todayOnLeave", 3));
+        var result = service.processQuestion("show my dashboard");
+        assertEquals("SUCCESS", result.get("status"));
+        assertTrue(result.get("message").toString().contains("On leave today (attendance):** 3"));
+        verify(toolRegistry).isAllowed(ChatbotToolName.GET_MY_DASHBOARD);
+}
 }

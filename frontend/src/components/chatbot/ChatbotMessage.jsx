@@ -1,5 +1,6 @@
 import {
   Avatar,
+  Button,
   Box,
   Paper,
   Stack,
@@ -14,11 +15,48 @@ import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlined';
 
+import { leaveService } from '@/services/leaveService';
 import { useState } from 'react';
 
 import {
   CHATBOT_MESSAGE_ROLE,
 } from '@/constants/chatbotConstants';
+
+function Documents({ data }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const rows = data?.records ?? data?.applications;
+  if (!Array.isArray(rows)) return null;
+  const docs = rows.filter(row => row?.document === true &&
+    Number.isSafeInteger(row.applicationId) && row.applicationId > 0 &&
+    (!data.selectedApplicationId || row.applicationId === data.selectedApplicationId));
+  if (!docs.length) return null;
+
+  async function download(id) {
+    setBusy(true);
+    setError(false);
+    try {
+      await leaveService.downloadDocument(id);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Stack alignItems="flex-start" spacing={0.5} mt={1}>
+      {docs.map(row => (
+        <Button key={row.applicationId} size="small" disabled={busy}
+          sx={{ textTransform: 'none', textAlign: 'left' }}
+          onClick={() => download(row.applicationId)}>
+          Download document · {row.code ?? 'My leave'} · {row.from ?? row.fromDate} · #{row.applicationId}
+        </Button>
+      ))}
+      {error && <Typography role="alert" variant="caption">Document unavailable. Check your access on the Leave page.</Typography>}
+    </Stack>
+  );
+}
 
 function formatMessageTime(value) {
   if (!value) {
@@ -240,6 +278,7 @@ export default function ChatbotMessage({
               content={message.content}
             />
           </Stack>
+          {!isUser && !isError && <Documents data={message.data} />}
         </Paper>
 
         {!isUser && (

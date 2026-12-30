@@ -237,4 +237,20 @@ public class MonthlyReportService {
     return dashboardSummaryService.averagePercentages(
             percentages);
 }
+
+    public List<LearnerReportRow> chatLearnerRows(YearMonth month, String target) {
+        authorizationService.requireAdminOrTrainer();
+        authorizationService.requirePermission(Permission.CHATBOT_ACCESS);
+        List<LearnerReportRow> rows = new ArrayList<>();
+        if (authorizationService.getCurrentUser().isAdmin()) {
+            rows.addAll(monthlyData(month,null).rows());
+        } else {
+            authorizationService.requirePermission(Permission.REPORT_READ_ASSIGNED);
+            for (var option : trainerBatches(month)) rows.addAll(monthlyData(month,option.id()).rows());
+        }
+        return rows.stream().filter(row -> target.equalsIgnoreCase(row.learner().learnerCode())
+                || target.equalsIgnoreCase(row.learner().fullName())).toList();
+    }
+
+
 }

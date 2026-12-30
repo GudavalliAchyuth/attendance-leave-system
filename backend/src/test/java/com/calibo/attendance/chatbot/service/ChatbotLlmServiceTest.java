@@ -65,4 +65,49 @@ class ChatbotLlmServiceTest {
         assertEquals("Bearer test-key", captor.getValue().headers().firstValue("Authorization").orElseThrow());
 
     }
-}
+    @Test
+    void routeAcceptsOnlyKnownLabels() {
+        assertEquals(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY, ChatbotLlmService.parseRoute(" ATTENDANCE ").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_LEAVE_APPLICATIONS, ChatbotLlmService.parseRoute("LEAVE").orElseThrow());
+        assertEquals(ChatbotToolName.GET_UPCOMING_HOLIDAYS, ChatbotLlmService.parseRoute("HOLIDAYS").orElseThrow());
+        assertEquals(ChatbotToolName.GET_TODAY_ATTENDANCE, ChatbotLlmService.parseRoute("TODAY").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_ATTENDANCE_HISTORY, ChatbotLlmService.parseRoute("HISTORY").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_LEAVE_BALANCE, ChatbotLlmService.parseRoute("BALANCE").orElseThrow());
+        assertEquals(ChatbotToolName.GET_PENDING_LEAVE_APPLICATIONS, ChatbotLlmService.parseRoute("PENDING").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_BATCHES, ChatbotLlmService.parseRoute("BATCHES").orElseThrow());
+        assertEquals(ChatbotToolName.GET_ASSIGNED_LEARNERS, ChatbotLlmService.parseRoute("LEARNERS").orElseThrow());
+        assertEquals(ChatbotToolName.GET_ACADEMY_OVERVIEW, ChatbotLlmService.parseRoute("OVERVIEW").orElseThrow());
+        assertEquals(ChatbotToolName.GET_APPLICABLE_POLICIES, ChatbotLlmService.parseRoute("POLICIES").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_DASHBOARD, ChatbotLlmService.parseRoute("DASHBOARD").orElseThrow());
+        assertEquals(ChatbotToolName.GET_AVAILABLE_MODULES, ChatbotLlmService.parseRoute("FEATURES").orElseThrow());
+        assertEquals(ChatbotToolName.GET_LATEST_PLATFORM_UPDATES, ChatbotLlmService.parseRoute("UPDATES").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_PROFILE, ChatbotLlmService.parseRoute("PROFILE").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_NOTIFICATIONS, ChatbotLlmService.parseRoute("NOTIFICATIONS").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_CALENDAR, ChatbotLlmService.parseRoute("CALENDAR").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_TRAINERS, ChatbotLlmService.parseRoute("TRAINERS").orElseThrow());
+        assertEquals(ChatbotToolName.GET_MY_RECENT_CHANGES, ChatbotLlmService.parseRoute("CHANGES").orElseThrow());
+        assertTrue(ChatbotLlmService.parseRoute("NONE").isEmpty());
+        assertTrue(ChatbotLlmService.parseRoute("ATTENDANCE and LEAVE").isEmpty());
+        assertTrue(ChatbotLlmService.parseRoute(null).isEmpty());
+    }
+    @Test
+    void cloudRoutingRequiresSeparateOptIn() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        assertTrue(service.route("How am I doing?").isEmpty());
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    void localRoutingFallsBackOnUnsupportedOutputAndHttpError() throws Exception {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(client.send(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(response);
+        when(response.statusCode()).thenReturn(200, 200, 500);
+        when(response.body()).thenReturn("{\"message\":{\"content\":\"ATTENDANCE\"}}",
+                "{\"message\":{\"content\":\"unexpected\"}}");
+        assertEquals(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY, service.route("How am I doing?").orElseThrow());
+        assertTrue(service.route("How am I doing?").isEmpty());
+        assertTrue(service.route("How am I doing?").isEmpty());
+    }
+    }

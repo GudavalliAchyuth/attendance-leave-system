@@ -125,7 +125,19 @@ public class ChatbotToolExecutor {
             case GET_APPLICABLE_POLICIES -> { requireOnly(args); yield liveDataService.getApplicablePolicies(); }
             case GET_ASSIGNED_LEARNERS -> { requireOnly(args); yield liveDataService.getAssignedLearners(); }
             case GET_MY_CALENDAR -> { requireOnly(args); yield liveDataService.getMyCalendar(); }
-            case GET_UPCOMING_HOLIDAYS -> { requireOnly(args); yield liveDataService.getUpcomingHolidays(); }
+            case GET_LEARNER_DETAILS -> {
+                requireOnly(args, "question");
+                yield liveDataService.learnerDetails(requiredText(args, "question", 500));
+            }
+            case GET_LEAVE_ROSTER -> {
+                requireOnly(args, "question");
+                yield liveDataService.leaveRoster(requiredText(args,"question",500));
+            }
+            case GET_UPCOMING_HOLIDAYS -> {
+                requireOnly(args,"question");
+                yield args.isEmpty() ? liveDataService.getUpcomingHolidays()
+                        : liveDataService.holidays(requiredText(args,"question",500));
+            }
             case GET_MY_PROFILE -> { requireOnly(args); yield liveDataService.getMyProfile(); }
             case GET_MY_ATTENDANCE_HISTORY -> { requireOnly(args); yield liveDataService.getMyAttendanceHistory(); }
             case GET_MY_TRAINERS -> { requireOnly(args); yield liveDataService.getMyTrainers(); }

@@ -593,7 +593,7 @@ public class ChatbotIntentService {
         );
     }
 
-    private ToolSelection reportSelection(ChatbotToolName tool, String question) {
+    ToolSelection reportSelection(ChatbotToolName tool, String question) {
         String text = question.toLowerCase(Locale.ROOT);
         var args = new java.util.LinkedHashMap<String, Object>();
         var batch = java.util.regex.Pattern.compile("\\bbatch[0-9]+\\b").matcher(text);

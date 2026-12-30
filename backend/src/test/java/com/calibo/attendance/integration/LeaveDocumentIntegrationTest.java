@@ -364,4 +364,60 @@ class LeaveDocumentIntegrationTest {
         assertNotNull(response.id());
         assertEquals("PENDING", leaves.calendar(next, next).excluded().get(next));
     }
+
+    @Autowired private com.calibo.attendance.chatbot.service.ChatbotOrchestrationService namedBot;
+
+    @Test void namedLookupRespectsVisibleDuplicates() {
+        String question = "Show pending leave documents for Document Test User " + java.time.YearMonth.from(day);
+        authenticate(admin);
+        var ambiguous = namedBot.processQuestion(question);
+        assertEquals("CLARIFICATION_REQUIRED", ambiguous.get("status"));
+        assertNull(ambiguous.get("data"));
+        authenticate(instructor);
+        var answer = namedBot.processQuestion(question);
+        assertEquals("GET_LEARNER_DETAILS", answer.get("tool"));
+        var data = (java.util.Map<?,?>)answer.get("data");
+        var records = (java.util.List<?>)data.get("records");
+        assertEquals(1, records.size());
+        var record = (java.util.Map<?,?>)records.getFirst();
+        assertEquals(leaveId, record.get("applicationId"));
+        assertTrue(Boolean.TRUE.equals(record.get("document")));
+        assertNull(record.get("reason"));
+    }
+
+    @Test void namedLookupDoesNotRevealHiddenLearners() {
+        String lookup = "Leave for " + learner.getLearnerCode();
+        authenticate(secondUser);
+        assertEquals("ACCESS_DENIED", namedBot.processQuestion(lookup).get("status"));
+        var other = createUser(Role.TRAINER);
+        persist(new Trainer(other, "TR" + other.getId(), "Java", settings.today()));
+        authenticate(other);
+        var hidden = namedBot.processQuestion(lookup);
+        assertEquals("NOT_FOUND", hidden.get("status"));
+        assertNull(hidden.get("data"));
+        assertEquals(namedBot.processQuestion("Leave for UNKNOWN-999").get("message"), hidden.get("message"));
+    }
+
+    @Test void namedCombinedLookupByCode() {
+        for (var user : java.util.List.of(admin, instructor)) {
+            authenticate(user);
+            var answer = namedBot.processQuestion("Attendance and leave for " + learner.getLearnerCode() + " this month");
+            assertEquals("SUCCESS", answer.get("status"));
+            assertEquals("GET_LEARNER_DETAILS", answer.get("tool"));
+            var data = (java.util.Map<?,?>)answer.get("data");
+            assertEquals(learner.getLearnerCode(), data.get("learnerCode"));
+            assertEquals(java.time.YearMonth.from(settings.today()).toString(), data.get("month"));
+            assertTrue(answer.get("message").toString().contains(batch.getBatchCode()));
+            assertTrue(answer.get("message").toString().contains("Leave applications"));
+        }
+    }
+
+    @Test void namedReasonsAndMonthValidation() {
+        authenticate(admin);
+        String question = "Leave reasons for " + learner.getLearnerCode() + " ";
+        assertEquals("INVALID_REQUEST", namedBot.processQuestion(question + "2026-13").get("status"));
+        var answer = namedBot.processQuestion(question + java.time.YearMonth.from(day));
+        assertEquals("SUCCESS", answer.get("status"));
+        assertTrue(answer.get("message").toString().contains("Test leave"));
+    }
 }

@@ -1,8 +1,8 @@
-# Optional chatbot LLM explanations
+# Optional chatbot LLM integration
 
-The existing role checks, tool results and rule-based answer remain authoritative. An enabled LLM can append an AI explanation for general platform knowledge, modules and updates. It does not select tools or grant access.
+The existing rule path runs first. When it selects the knowledge fallback, an optional classifier can suggest one of a finite set of read-only tools. The backend registry and service authorization remain authoritative; a model cannot grant access.
 
-Learner counts and account-specific answers remain on the existing role-scoped path; they are not sent to the LLM. Unrecognized intents still use the existing fallback. Candidate counts are not inferred from learner counts.
+Unsupported labels, provider errors or timeouts leave the rule-based fallback in place. Account-specific tool results are not sent to the model. Routing is limited: the model cannot run arbitrary queries, download files or modify records. Chat supports a scoped leave roster by learner code, application status and period. Document buttons reuse the authenticated download endpoint.
 
 ## Configuration
 The feature is disabled by default. Set environment variables before starting the backend; restart after changing them. A missing model, disabled provider, timeout, invalid response or provider error leaves the existing answer unchanged.
@@ -11,7 +11,7 @@ For local use, set CHATBOT_LLM_PROVIDER=ollama and CHATBOT_LLM_MODEL to an insta
 
 For deployed use, set CHATBOT_LLM_PROVIDER=openrouter, CHATBOT_LLM_MODEL to an OpenRouter model ID, CHATBOT_LLM_ALLOW_CLOUD=true and OPENROUTER_API_KEY as a secret. Do not commit the key.
 
-Cloud requests send the general tool's reference text, but not the raw question separately, to OpenRouter and its model provider. Review that content and provider terms before enabling cloud use. The reference may reflect the user's input.
+Cloud explanations are limited to the available module list. Cloud question routing is separately disabled by default; setting CHATBOT_LLM_ALLOW_QUESTION_CLOUD=true alongside CHATBOT_LLM_ALLOW_CLOUD=true sends up to 30 allowlisted topic words to OpenRouter and its model provider. These words can still indicate user intent. Identifiers, dates and filters are processed locally. Review the data and provider terms before enabling it.
 
 ## Local live smoke test
 

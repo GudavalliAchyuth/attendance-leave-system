@@ -279,7 +279,11 @@ public class ChatbotOrchestrationService {
         }
 
         String directQuestion = normalizedQuestion.toLowerCase(java.util.Locale.ROOT);
-        if (directQuestion.matches(".*\\battendance (?:details|records|history) (?:of|for) lrn[0-9]+\\b.*")) {
+        boolean person = LearnerQuestion.matches(normalizedQuestion);
+        if (person && role == com.calibo.attendance.common.enums.Role.LEARNER) {
+            return response(false, "ACCESS_DENIED", "Ask for my attendance or my leave to see your own records.", null, null);
+        }
+        if (!person && directQuestion.matches(".*\\battendance (?:details|records|history) (?:of|for) lrn[0-9]+\\b.*")) {
             return response(false, "ACCESS_DENIED", "Individual learner-code attendance lookup is not supported by this assistant. Use the authorized attendance pages.", null, null);
         }
         if (directQuestion.contains("report for an unassigned batch") || directQuestion.contains("report for an assigned batch")) {
@@ -289,7 +293,50 @@ public class ChatbotOrchestrationService {
                 intentService.identifyIntent(
                         normalizedQuestion
                 );
-
+        boolean roster = directQuestion.matches("(?s).*\\bleaves?\\b.*") &&
+                directQuestion.matches("(?s).*\\b(who is on|who was on|who are on|who took|who requested|who applied|who submitted|who has|who have|who all|who kept|people|students|learners|roster|lrn\\d+|documents?|attachments?|reasons|distinct)\\b.*");
+        if (roster && role == com.calibo.attendance.common.enums.Role.LEARNER
+                && directQuestion.matches("(?s).*\\b(who|people|students|learners|lrn[0-9]+)\\b.*")) {
+            return response(false,"ACCESS_DENIED","You can view only your own leave applications.",null,null);
+        }
+        boolean staff = role == com.calibo.attendance.common.enums.Role.ADMIN ||
+                role == com.calibo.attendance.common.enums.Role.TRAINER;
+        if (staff && directQuestion.matches("(?s).*\\bleaves?\\b.*")
+                && directQuestion.matches("(?s).*\\b(show|list|display|submitted|applied|applications|requests|attachments|documents|reason|reasons|this month|last month)\\b.*")
+                && !directQuestion.contains("policy") && !directQuestion.contains("how to")
+                && !(directQuestion.contains("how many pending") && !directQuestion.matches("(?s).*\\b(today|month|week|year|yesterday|[0-9]+)\\b.*"))) roster = true;
+        boolean attendance = directQuestion.matches("(?s).*\\b(present|absent|late|attendance|on leave)\\b.*");
+        if (person) {
+            selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_LEARNER_DETAILS,
+                    Map.of("question", normalizedQuestion));
+        } else if (staff && attendance && !directQuestion.contains("application")
+                && !directQuestion.contains("document") && !directQuestion.contains("who")
+                && !directQuestion.contains("approved") && !directQuestion.contains("applied")
+                && directQuestion.matches("(?s).*\\b(today|yesterday|this month|last month)\\b.*")
+                && !directQuestion.matches("(?s).*\\b(my|i|lrn\\d+|report|policy|mark|correct)\\b.*")) {
+            String kind = directQuestion.contains("month") ? "monthly" : "daily";
+            selection = intentService.reportSelection(kind.equals("daily") ? ChatbotToolName.GET_DAILY_REPORT
+                    : ChatbotToolName.GET_MONTHLY_REPORT, normalizedQuestion);
+        } else if (roster && !directQuestion.startsWith("how to")) {
+            selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_LEAVE_ROSTER,
+                    Map.of("question",normalizedQuestion));
+        } else if (directQuestion.matches("(?s).*\\bholidays?\\b.*")
+                && !directQuestion.matches("(?s).*\\b(add|create|delete|edit|policy|how to|mark|remove)\\b.*")) {
+            selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_UPCOMING_HOLIDAYS,
+                    Map.of("question",normalizedQuestion));
+        } else if (llmService != null && selection.toolName() == ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE) {
+            var routed = llmService.route(normalizedQuestion);
+            if (routed.isPresent()) {
+                var tool = routed.get();
+                selection = switch (tool) {
+                    case GET_MY_LEAVE_APPLICATIONS, GET_LEAVE_ROSTER, GET_UPCOMING_HOLIDAYS ->
+                            new ChatbotIntentService.ToolSelection(tool, Map.of("question",normalizedQuestion));
+                    case GET_DAILY_REPORT, GET_MONTHLY_REPORT ->
+                            intentService.reportSelection(tool, normalizedQuestion);
+                    default -> new ChatbotIntentService.ToolSelection(tool,Map.of());
+                };
+            }
+        }
         ChatbotToolName toolName =
                 selection.toolName();
 
@@ -324,6 +371,14 @@ public class ChatbotOrchestrationService {
                 );
             }
 
+            if (toolName == ChatbotToolName.GET_LEARNER_DETAILS && result instanceof Map<?, ?> details) {
+                String summary = String.valueOf(details.get("summary"));
+                if (Boolean.TRUE.equals(details.get("clarify")))
+                    return response(true, "CLARIFICATION_REQUIRED", summary, null, null);
+                if (Boolean.TRUE.equals(details.get("missing")))
+                    return response(false, "NOT_FOUND", summary, null, null);
+            }
+
             if (toolName == ChatbotToolName.GET_MY_LEAVE_APPLICATIONS) {
                 result = ChatbotLeaveResponseService.withSelection(
                         normalizedQuestion, result
@@ -337,7 +392,7 @@ public class ChatbotOrchestrationService {
                                     result
                             )
                             : focusedMessage(toolName, result, normalizedQuestion);
-            String explanation = llmService == null ? null : llmService.improve(toolName, normalizedQuestion, message).orElse(null);
+            String explanation = llmService == null || toolName == ChatbotToolName.GET_LEARNER_DETAILS ? null : llmService.improve(toolName, normalizedQuestion, message).orElse(null);
             if (explanation != null) message += "\n\nAI explanation: " + explanation;
 
             return response(
@@ -361,8 +416,11 @@ public class ChatbotOrchestrationService {
                     null
             );
 
-        } catch (IllegalArgumentException exception) {
-
+        } catch (IllegalArgumentException | java.time.DateTimeException exception) {
+            if (toolName == ChatbotToolName.GET_LEARNER_DETAILS)
+                return response(false, "INVALID_REQUEST", "Use a valid YYYY-MM. Attendance is available through the current month.", null, null);
+            if (toolName == ChatbotToolName.GET_LEAVE_ROSTER || toolName == ChatbotToolName.GET_UPCOMING_HOLIDAYS)
+                return response(false,"INVALID_REQUEST","Use one date (YYYY-MM-DD), month (YYYY-MM) or year. For leave, use leave dates and one status. Use a learner code for a specific applicant. Batch and review-date filters are unavailable here.",null,null);
             return response(
                     false,
                     "INVALID_REQUEST",
@@ -411,7 +469,7 @@ public class ChatbotOrchestrationService {
         );
 
         result.put("readOnly", true);
-        result.put("mode", "RULE_BASED");
+        result.put("mode", llmService != null && llmService.routingEnabled() ? "HYBRID" : "RULE_BASED");
 
         return result;
     }
@@ -427,12 +485,25 @@ public class ChatbotOrchestrationService {
             if (text.contains("how many") || text.contains("number of") || text.contains("count")) {
                 if (tool == ChatbotToolName.GET_ASSIGNED_LEARNERS) return countMessage(data, "totalLearners", "assigned learner");
                 if (tool == ChatbotToolName.GET_ACADEMY_OVERVIEW) {
-                    if (text.contains("batches") && !text.contains("learners") && !text.contains("trainers") && !text.contains("users")) return countMessage(data, text.contains("active") ? "activeBatches" : "totalBatches", "batch");
-                    if (text.contains("users") && !text.contains("learners") && !text.contains("trainers") && !text.contains("batches")) return countMessage(data, text.contains("active") ? "activeUsers" : "totalUsers", "user");
+                    if (text.contains("batches") && !text.contains("learners") && !text.contains("trainers") && !text.contains("users")) return countMessage(data, text.contains("inactive") ? "inactiveBatches" : text.contains("active") ? "activeBatches" : "totalBatches", "batch");
+                    if (text.contains("users") && !text.contains("learners") && !text.contains("trainers") && !text.contains("batches")) return countMessage(data, text.contains("inactive") ? "inactiveUsers" : text.contains("active") ? "activeUsers" : "totalUsers", "user");
                 }
             }
         }
         return buildMessage(tool, result);
+    }
+
+    private String leaveList(Map<?,?> data) {
+        var out = new StringBuilder(value(data.get("summary")));
+        if (data.get("records") instanceof List<?> rows) {
+            for (var row : rows) if (row instanceof Map<?,?> a) {
+                out.append("\n- ").append(a.get("learner")).append(" (").append(a.get("code"))
+                        .append(") | ").append(a.get("from")).append(" to ").append(a.get("to"))
+                        .append(" | ").append(a.get("type")).append(" | ").append(a.get("status"));
+                if (a.get("reason") != null) out.append("\n  Reason: ").append(a.get("reason"));
+            }
+        }
+        return out.toString();
     }
 
     private String calendarMessage(Map<?, ?> data) {
@@ -465,7 +536,9 @@ public class ChatbotOrchestrationService {
             case GET_ASSIGNED_LEARNERS -> recordsMessage("Assigned learner roster on " + value(data.get("date"))
                     + " (" + value(data.get("totalAssignments")) + " assignments; showing up to 100)", data);
             case GET_MY_CALENDAR -> calendarMessage(data);
-            case GET_UPCOMING_HOLIDAYS -> recordsMessage("Upcoming holidays: " + value(data.get("fromDate"))
+            case GET_LEARNER_DETAILS, GET_LEAVE_ROSTER -> leaveList(data);
+            case GET_UPCOMING_HOLIDAYS -> recordsMessage("Holiday entries: " + data.get("holidayCount")
+                    + " | Distinct dates: " + data.get("distinctDates") + " | " + value(data.get("fromDate"))
                     + " to " + value(data.get("toDate")) + " (" + value(data.get("scope")) + ")", data);
             case GET_MY_PROFILE -> "Your profile: " + value(data.get("fullName"))
                     + " (" + value(data.get("username")) + "), role: " + value(data.get("role"))
@@ -565,6 +638,8 @@ public class ChatbotOrchestrationService {
         }
         StringBuilder out = new StringBuilder("Attendance report for ").append(value(data.get("period")));
         out.append(" \u2014 ").append(data.get("batch") == null ? "Academy" : data.get("batch"));
+        appendField(out, data, "eligibleLearners", "Eligible learners");
+        appendField(out, data, "halfDayLeaveCount", "Half-day leave");
         appendField(out, data, "presentDays", "Present");
         appendField(out, data, "absentDays", "Absent");
         appendField(out, data, "lateDays", "Late");
@@ -949,7 +1024,7 @@ public class ChatbotOrchestrationService {
         appendField(message, data, "todayPresent", "Today present");
         appendField(message, data, "todayAbsent", "Today absent");
         appendField(message, data, "todayLate", "Today late");
-        appendField(message, data, "todayOnLeave", "Today on leave");
+        appendField(message, data, "todayOnLeave", "Today on leave (attendance)");
         appendField(message, data, "todayPending", "Today pending");
         appendField(message, data, "pendingLeaveApplications", "Pending leave applications");
 
@@ -996,6 +1071,15 @@ public class ChatbotOrchestrationService {
 
         appendField(message, data, "todayLate",
                 "Late today");
+        appendField(message, data, "todayOnLeave", "On leave today (attendance)");
+        appendField(message, data, "todayPending", "Pending today");
+        appendField(message, data, "totalUsers", "Total users");
+        appendField(message, data, "activeUsers", "Active users");
+        appendField(message, data, "inactiveUsers", "Inactive users");
+        if (data.get("leaveBalance") instanceof Map<?,?> balance) {
+            appendField(message,balance,"totalApprovedLeave","Approved leave days");
+            appendField(message,balance,"totalPendingLeave","Pending leave days");
+        }
 
         appendField(message, data, "pendingLeaveApplications",
                 "Pending leave applications");
@@ -1004,6 +1088,10 @@ public class ChatbotOrchestrationService {
                 instanceof Map<?, ?> attendance) {
 
             message.append("\n");
+            appendPeriod(message, attendance);
+            appendField(message,attendance,"approvedLeaveDays","Approved leave days in attendance");
+            appendField(message,attendance,"pendingDays","Pending attendance days");
+            if (Boolean.FALSE.equals(attendance.get("calculationComplete"))) message.append("\nProvisional attendance");
 
             appendField(
                     message,
