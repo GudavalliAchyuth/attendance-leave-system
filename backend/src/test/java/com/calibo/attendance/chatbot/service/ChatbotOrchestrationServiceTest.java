@@ -640,17 +640,30 @@ void shouldHideNonexistentApplicationDetails() {
     }
 
     @Test
-    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "RUN_OLLAMA_TESTS", matches = "true")
-    void liveOllamaAddsExplanationToChatbotResponse() {
+    @SuppressWarnings("unchecked")
+    void liveOllamaAddsExplanationToChatbotResponse() throws Exception {
         var llm = new ChatbotLlmService();
+        boolean live = "true".equalsIgnoreCase(System.getenv("RUN_OLLAMA_TESTS"));
         org.springframework.test.util.ReflectionTestUtils.setField(llm, "provider", "ollama");
-        org.springframework.test.util.ReflectionTestUtils.setField(llm, "model", System.getenv("CHATBOT_LLM_MODEL"));
+        org.springframework.test.util.ReflectionTestUtils.setField(llm, "model",
+                live ? System.getenv("CHATBOT_LLM_MODEL") : "test-model");
+        // Exercise the real request and parsing code in CI without requiring a local model server.
+        if (!live) {
+            var client = mock(java.net.http.HttpClient.class);
+            java.net.http.HttpResponse<String> reply = mock(java.net.http.HttpResponse.class);
+            when(client.send(any(java.net.http.HttpRequest.class),
+                    org.mockito.ArgumentMatchers.<java.net.http.HttpResponse.BodyHandler<String>>any()))
+                    .thenReturn(reply);
+            when(reply.statusCode()).thenReturn(200);
+            when(reply.body()).thenReturn("{\"message\":{\"content\":\"Attendance tracks class participation.\"}}");
+            org.springframework.test.util.ReflectionTestUtils.setField(llm, "client", client);
+        }
         org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
         when(toolExecutor.execute(eq(ChatbotToolName.GET_AVAILABLE_MODULES), anyMap())).thenReturn(List.of(Map.of("moduleName", "Attendance", "description", "Tracks attendance")));
         var result = service.processQuestion("Show available modules");
         assertEquals("SUCCESS", result.get("status"));
         var message = result.get("message").toString();
-        System.out.println(message);
+        if (!live) assertTrue(message.contains("Attendance tracks class participation."));
         assertTrue(message.contains("Attendance"));
         assertTrue(message.contains("AI explanation:"));
     }
