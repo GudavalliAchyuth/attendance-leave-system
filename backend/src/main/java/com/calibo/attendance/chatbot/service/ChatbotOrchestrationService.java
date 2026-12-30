@@ -63,6 +63,47 @@ public class ChatbotOrchestrationService {
     // Process record-specific follow-up question
     // =========================================
 
+    // Only combine explicit personal read requests. Check every permission before reading any data.
+    private Map<String, Object> personalSummary(String question) {
+        String input = question.replaceFirst("^(?:please )?(?:show me |show |give me |tell me |what is |what's )?", "")
+                .replaceFirst("[?!.]+$", "").strip();
+        String[] parts = input.split("\\s*(?:,\\s*(?:and\\s+)?|\\band\\b|[&;])\\s*", -1);
+        if (parts.length < 2 || parts.length > 3) return null;
+        var tools = new java.util.LinkedHashSet<ChatbotToolName>();
+        for (String part : parts) {
+            var tool = switch (part.replaceFirst("^my ", "")) {
+                case "attendance today", "today's attendance", "today attendance", "attendance for today",
+                     "attendance status today", "was i marked present today", "was i marked late today",
+                     "was i marked absent today" -> ChatbotToolName.GET_TODAY_ATTENDANCE;
+                case "leave balance", "leave summary", "how many leaves do i have" -> ChatbotToolName.GET_MY_LEAVE_BALANCE;
+                case "holidays", "upcoming holidays" -> ChatbotToolName.GET_UPCOMING_HOLIDAYS;
+                default -> null;
+            };
+            if (tool == null) return null;
+            tools.add(tool);
+        }
+        if (tools.size() < 2) return null;
+        for (var tool : tools) {
+            if (!toolRegistry.isAllowed(tool))
+                return response(false, "ACCESS_DENIED", "One of these items is unavailable to your account.", null, null);
+        }
+        var messages = new java.util.ArrayList<String>();
+        try {
+            for (var tool : tools) {
+                Object result = toolExecutor.execute(tool, Map.of());
+                if (result == null)
+                    return response(false, "NO_DATA", "I couldn't retrieve all the items. Try asking separately.", null, null);
+                messages.add(focusedMessage(tool, result, question));
+            }
+            return response(true, "SUCCESS", String.join("\n\n", messages), null, null);
+        } catch (ForbiddenException denied) {
+            return response(false, "ACCESS_DENIED", "One of these items is unavailable to your account.", null, null);
+        } catch (RuntimeException failure) {
+            log.warn("Personal summary failed: {}", failure.getClass().getSimpleName());
+            return response(false, "PROCESSING_ERROR", "I couldn't retrieve your summary. Please try again.", null, null);
+        }
+    }
+
     public Map<String, Object> processQuestion(
             String question,
             Long applicationId
@@ -279,6 +320,10 @@ public class ChatbotOrchestrationService {
         }
 
         String directQuestion = normalizedQuestion.toLowerCase(java.util.Locale.ROOT);
+        if (role == com.calibo.attendance.common.enums.Role.LEARNER) {
+            var combined = personalSummary(directQuestion);
+            if (combined != null) return combined;
+        }
         boolean person = LearnerQuestion.matches(normalizedQuestion);
         if (person && role == com.calibo.attendance.common.enums.Role.LEARNER) {
             return response(false, "ACCESS_DENIED", "Ask for my attendance or my leave to see your own records.", null, null);
@@ -293,6 +338,10 @@ public class ChatbotOrchestrationService {
                 intentService.identifyIntent(
                         normalizedQuestion
                 );
+        if (role == com.calibo.attendance.common.enums.Role.LEARNER
+                && directQuestion.matches("(?:did i attend(?: class)? today|what was i marked today|was i (?:present|absent|late) today|how was my attendance today)[?!.]*")) {
+            selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_TODAY_ATTENDANCE, Map.of());
+        }
         boolean roster = directQuestion.matches("(?s).*\\bleaves?\\b.*") &&
                 directQuestion.matches("(?s).*\\b(who is on|who was on|who are on|who took|who requested|who applied|who submitted|who has|who have|who all|who kept|people|students|learners|roster|lrn\\d+|documents?|attachments?|reasons|distinct)\\b.*");
         if (roster && role == com.calibo.attendance.common.enums.Role.LEARNER
@@ -310,7 +359,7 @@ public class ChatbotOrchestrationService {
             selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_LEARNER_DETAILS,
                     Map.of("question", normalizedQuestion));
         } else if (staff && attendance && !directQuestion.contains("application")
-                && !directQuestion.contains("document") && !directQuestion.contains("who")
+                && !roster && !directQuestion.contains("document") && !directQuestion.contains("who")
                 && !directQuestion.contains("approved") && !directQuestion.contains("applied")
                 && directQuestion.matches("(?s).*\\b(today|yesterday|this month|last month)\\b.*")
                 && !directQuestion.matches("(?s).*\\b(my|i|lrn\\d+|report|policy|mark|correct)\\b.*")) {
@@ -325,7 +374,7 @@ public class ChatbotOrchestrationService {
             selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_UPCOMING_HOLIDAYS,
                     Map.of("question",normalizedQuestion));
         } else if (llmService != null && selection.toolName() == ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE) {
-            var routed = llmService.route(normalizedQuestion);
+            var routed = safeRoute(normalizedQuestion);
             if (routed.isPresent()) {
                 var tool = routed.get();
                 selection = switch (tool) {
@@ -392,7 +441,7 @@ public class ChatbotOrchestrationService {
                                     result
                             )
                             : focusedMessage(toolName, result, normalizedQuestion);
-            String explanation = llmService == null || toolName == ChatbotToolName.GET_LEARNER_DETAILS ? null : llmService.improve(toolName, normalizedQuestion, message).orElse(null);
+            String explanation = llmService == null || toolName == ChatbotToolName.GET_LEARNER_DETAILS ? null : safeExplanation(toolName, normalizedQuestion, message);
             if (explanation != null) message += "\n\nAI explanation: " + explanation;
 
             return response(
@@ -479,6 +528,24 @@ public class ChatbotOrchestrationService {
         return promptService.buildSystemPrompt();
     }
 
+    private java.util.Optional<ChatbotToolName> safeRoute(String question) {
+        try {
+            return llmService.route(question);
+        } catch (RuntimeException failure) {
+            log.warn("Chat routing unavailable: {}", failure.getClass().getSimpleName());
+            return java.util.Optional.empty();
+        }
+    }
+
+    private String safeExplanation(ChatbotToolName tool, String question, String message) {
+        try {
+            return llmService.improve(tool, question, message).orElse(null);
+        } catch (RuntimeException failure) {
+            log.warn("Chat explanation unavailable: {}", failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     private String focusedMessage(ChatbotToolName tool, Object result, String question) {
         if (result instanceof Map<?, ?> data) {
             String text = question.toLowerCase(java.util.Locale.ROOT);
@@ -500,6 +567,7 @@ public class ChatbotOrchestrationService {
                 out.append("\n- ").append(a.get("learner")).append(" (").append(a.get("code"))
                         .append(") | ").append(a.get("from")).append(" to ").append(a.get("to"))
                         .append(" | ").append(a.get("type")).append(" | ").append(a.get("status"));
+                if (Boolean.FALSE.equals(a.get("document"))) out.append(" | No document available to download");
                 if (a.get("reason") != null) out.append("\n  Reason: ").append(a.get("reason"));
             }
         }
