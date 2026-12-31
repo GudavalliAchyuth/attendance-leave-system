@@ -74,7 +74,8 @@ public class ChatbotLlmService {
         return Optional.empty();
     }
 
-    private static final int CLOUD_TIMEOUT_SECONDS = 6;
+    private static final Duration CLOUD_PLAN_TIMEOUT = Duration.ofSeconds(12);
+    private static final Duration CLOUD_ANSWER_TIMEOUT = Duration.ofSeconds(16);
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 
@@ -191,7 +192,7 @@ public class ChatbotLlmService {
     private HttpResponse<String> timedCloudRequest(HttpRequest request) throws Exception {
         var pending = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
         try {
-            return pending.get(CLOUD_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return pending.get(request.timeout().orElseThrow().toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
         } finally {
             if (!pending.isDone()) pending.cancel(true);
         }
@@ -238,7 +239,8 @@ public class ChatbotLlmService {
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
                 .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 45 : CLOUD_TIMEOUT_SECONDS))
+        Duration cloudTimeout = planning || routing ? CLOUD_PLAN_TIMEOUT : CLOUD_ANSWER_TIMEOUT;
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(local ? Duration.ofSeconds(45) : cloudTimeout)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         if (!local)
             builder.header("Authorization", "Bearer " + apiKey);

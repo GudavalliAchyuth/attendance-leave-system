@@ -158,4 +158,42 @@ class ChatbotLlmServiceTest {
         assertEquals("Complete answer", service.complete("Answer", input).orElseThrow());
         verify(response, times(3)).body(); // Never inspect the two HTTP error bodies.
     }
+
+    @Test void cloudWaitsForSlowAnswersButCancelsStalledBodies() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        ReflectionTestUtils.setField(service, "allowQuestionCloud", true);
+        ReflectionTestUtils.setField(service, "allowContextCloud", true);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(200);
+        when(response.body()).thenReturn("""
+                {"choices":[{"finish_reason":"stop","message":{"content":"Complete answer"}}]}
+                """);
+        // Simulate a stalled plan and an eight-second answer without sleeping in CI.
+        var stalled = new java.util.concurrent.CompletableFuture<HttpResponse<String>>() {
+            @Override public HttpResponse<String> get(long timeout, java.util.concurrent.TimeUnit unit)
+                    throws java.util.concurrent.TimeoutException {
+                assertEquals(12000, unit.toMillis(timeout));
+                throw new java.util.concurrent.TimeoutException();
+            }
+        };
+        var slow = new java.util.concurrent.CompletableFuture<HttpResponse<String>>() {
+            @Override public HttpResponse<String> get(long timeout, java.util.concurrent.TimeUnit unit)
+                    throws java.util.concurrent.TimeoutException {
+                if (unit.toMillis(timeout) < 8000) throw new java.util.concurrent.TimeoutException();
+                assertEquals(16000, unit.toMillis(timeout));
+                complete(response);
+                return response;
+            }
+        };
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(stalled).thenReturn(slow);
+        assertTrue(service.complete("Plan", java.util.Map.of("availableTools", java.util.List.of("OVERVIEW"))).isEmpty());
+        assertTrue(stalled.isCancelled());
+        assertEquals("Complete answer", service.complete("Answer", java.util.Map.of("question", "Totals?")).orElseThrow());
+        var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client, times(2)).sendAsync(requests.capture(), any());
+        assertEquals(java.time.Duration.ofSeconds(12), requests.getAllValues().get(0).timeout().orElseThrow());
+        assertEquals(java.time.Duration.ofSeconds(16), requests.getAllValues().get(1).timeout().orElseThrow());
+    }
 }
