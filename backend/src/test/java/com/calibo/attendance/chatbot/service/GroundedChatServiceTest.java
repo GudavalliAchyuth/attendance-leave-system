@@ -172,4 +172,29 @@ class GroundedChatServiceTest {
         assertEquals(Map.of("totalLearners", 4), reply.data());
         verify(executor, times(2)).execute(GET_ASSIGNED_LEARNERS, Map.of());
     }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"ADMIN", "TRAINER", "LEARNER"})
+    void emptyPlanCannotInventLiveCounts(Role role) {
+        login(role);
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("{\"tools\":[],\"followUp\":false}"), Optional.of("You have seven unread notifications."));
+        var counts = Map.of("unreadNotifications", 7);
+        when(executor.execute(GET_MY_NOTIFICATIONS, Map.of())).thenReturn(counts);
+        when(formatter.focusedMessage(eq(GET_MY_NOTIFICATIONS), eq(counts), anyString()))
+                .thenReturn("7 unread notifications");
+        var result = ask("How many unread notifications do I have?").orElseThrow();
+        assertEquals("LLM", result.answerSource());
+        assertEquals("GET_MY_NOTIFICATIONS", result.tool());
+        assertSame(counts, result.data());
+        verify(model).complete(anyString(), argThat(m -> String.valueOf(m.get("facts")).contains("7 unread")));
+    }
+
+    @Test void emptyPlanCannotSkipPermissionChecks() {
+        login(Role.LEARNER);
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("{\"tools\":[],\"followUp\":false}"));
+        assertEquals("ACCESS_DENIED", ask("Show the academy overview").orElseThrow().status());
+        verifyNoInteractions(executor, knowledge);
+    }
 }
