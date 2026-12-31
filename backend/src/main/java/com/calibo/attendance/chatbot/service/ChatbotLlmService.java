@@ -36,7 +36,18 @@ public class ChatbotLlmService {
         return routingEnabled() && ("ollama".equalsIgnoreCase(provider) || allowContextCloud);
     }
 
+    static final String GEMMA_26 = "google/gemma-4-26b-a4b-it:free";
+    static final String GEMMA_31 = "google/gemma-4-31b-it:free";
+
+    boolean freeRouting() {
+        return firstEnabled() && "openrouter".equalsIgnoreCase(provider) && "openrouter/free".equals(model);
+    }
+
     Optional<String> complete(String system, Map<String, ?> input) {
+        return complete(system, input, value -> true);
+    }
+
+    Optional<String> complete(String system, Map<String, ?> input, java.util.function.Predicate<String> valid) {
         if (!firstEnabled()) return Optional.empty();
         long start = System.nanoTime();
         String stage = input.containsKey("availableTools") ? "plan" : "answer";
@@ -52,10 +63,29 @@ public class ChatbotLlmService {
                 outcome = "context_limit";
                 return Optional.empty();
             }
-            var result = chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
-                    .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
-            outcome = result.isPresent() ? "received" : "empty_or_invalid";
-            return result;
+            List<?> tools = input.get("availableTools") instanceof List<?> names ? names : List.of();
+            boolean free = freeRouting();
+            for (int attempt = 0; attempt < (free ? 2 : 1); attempt++) {
+                if (Thread.currentThread().isInterrupted()) break;
+                try {
+                    var result = chat("ollama".equalsIgnoreCase(provider), system, prompt, false, tools, attempt > 0)
+                            .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
+                    outcome = result.isPresent() ? "received" : "empty_or_invalid";
+                    if (result.isPresent() && valid.test(result.get())) return result;
+                    if (result.isPresent()) outcome = "validation";
+                } catch (ProviderStatus terminal) {
+                    // OpenRouter has already applied model failover. Respect shared quota and auth errors.
+                    outcome = "http_error";
+                    return Optional.empty();
+                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException
+                        | java.io.IOException failure) {
+                    if (!free || attempt > 0) throw failure;
+                    outcome = "transport_or_decode";
+                }
+                if (free && attempt == 0)
+                    LOG.info("chatbot alternate stage={} reason={}", stage, outcome);
+            }
+            return Optional.empty();
         } catch (InterruptedException e) {
             outcome = "interrupted";
             Thread.currentThread().interrupt();
@@ -200,11 +230,18 @@ public class ChatbotLlmService {
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing) throws Exception {
 
-        return chat(local, system, prompt, routing, List.of());
+        return chat(local, system, prompt, routing, List.of(), false);
     }
 
+    List<String> freeModels(boolean alternate) {
+        if (!freeRouting()) return List.of();
+        return alternate ? List.of(GEMMA_31, GEMMA_26) : List.of(model, GEMMA_26, GEMMA_31);
+    }
+
+    private static final class ProviderStatus extends Exception {}
+
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing,
-            List<?> allowedTools) throws Exception {
+            List<?> allowedTools, boolean alternate) throws Exception {
         boolean planning = !allowedTools.isEmpty();
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
@@ -236,6 +273,10 @@ public class ChatbotLlmService {
             body.put("provider", Map.of("require_parameters",true));
             body.put("temperature", 0);
         }
+        if (!routing && !local && freeRouting()) {
+            body.remove("model");
+            body.put("models", freeModels(alternate));
+        }
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
                 .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
@@ -249,9 +290,16 @@ public class ChatbotLlmService {
         int status = response.statusCode();
         if (status < 200 || status >= 300) {
             LOG.info("chatbot provider stage={} httpStatus={}", routing ? "route" : planning ? "plan" : "answer", status);
-            return Optional.empty();
+            throw new ProviderStatus();
         }
         JsonNode root = mapper.readTree(response.body());
+        if (root == null) return Optional.empty();
+        if (!local && !routing && freeRouting()) {
+            String selected = root.path("model").asText("");
+            String route = selected.startsWith("google/gemma-4-26b-a4b-it") ? "gemma26"
+                    : selected.startsWith("google/gemma-4-31b-it") ? "gemma31" : "other";
+            LOG.info("chatbot free stage={} alternate={} route={}", planning ? "plan" : "answer", alternate, route);
+        }
         if (local && (!root.path("done").asBoolean(true) || "length".equals(root.path("done_reason").asText())))
             return Optional.empty();
         var content = local ? root.path("message").path("content")

@@ -196,4 +196,58 @@ class ChatbotLlmServiceTest {
         assertEquals(java.time.Duration.ofSeconds(12), requests.getAllValues().get(0).timeout().orElseThrow());
         assertEquals(java.time.Duration.ofSeconds(16), requests.getAllValues().get(1).timeout().orElseThrow());
     }
+
+    private java.util.concurrent.CompletableFuture<HttpResponse<String>> cloud(int status, String answer) {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.body()).thenReturn("""
+                {"choices":[{"finish_reason":"stop","message":{"content":"%s"}}]}
+                """.formatted(answer));
+        return java.util.concurrent.CompletableFuture.completedFuture(response);
+    }
+
+    private void freeRouter() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "model", "openrouter/free");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        ReflectionTestUtils.setField(service, "allowQuestionCloud", true);
+        ReflectionTestUtils.setField(service, "allowContextCloud", true);
+    }
+
+    @Test void freeChainRequiresContextPermissionAndNeverAddsPaidModels() {
+        freeRouter();
+        assertEquals(java.util.List.of("openrouter/free", "google/gemma-4-26b-a4b-it:free",
+                "google/gemma-4-31b-it:free"), service.freeModels(false));
+        assertEquals(java.util.List.of(ChatbotLlmService.GEMMA_31, ChatbotLlmService.GEMMA_26), service.freeModels(true));
+        ReflectionTestUtils.setField(service, "allowContextCloud", false);
+        assertTrue(service.freeModels(true).isEmpty());
+        assertTrue(service.complete("Answer", java.util.Map.of()).isEmpty());
+        verifyNoInteractions(client);
+    }
+
+    @Test void rejectedAnswerAndTimedOutPlanCanRecoverWithoutRepeatingDataReads() {
+        freeRouter();
+        var wrong = cloud(200, "wrong");
+        var right = cloud(200, "right");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(wrong).thenReturn(right)
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new java.net.http.HttpTimeoutException("slow")))
+                .thenReturn(right);
+        assertEquals("right", service.complete("Answer", java.util.Map.of(), "right"::equals).orElseThrow());
+        assertEquals("right", service.complete("Plan", java.util.Map.of("availableTools",
+                java.util.List.of("OVERVIEW")), "right"::equals).orElseThrow());
+        verify(client, times(4)).sendAsync(any(), any());
+    }
+
+    @Test void finalRateLimitStopsImmediatelyAndInvalidAlternativesAreBounded() {
+        freeRouter();
+        var limited = cloud(429, "");
+        var wrong = cloud(200, "wrong");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(limited).thenReturn(wrong);
+        assertTrue(service.complete("Answer", java.util.Map.of()).isEmpty());
+        verify(client).sendAsync(any(), any());
+        assertTrue(service.complete("Answer", java.util.Map.of(), "right"::equals).isEmpty());
+        verify(client, times(3)).sendAsync(any(), any());
+    }
 }

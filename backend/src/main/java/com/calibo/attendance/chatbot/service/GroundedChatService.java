@@ -136,8 +136,8 @@ public class GroundedChatService {
         } else if (knowledgeOnly) {
             plan = Optional.of(new ChatPlan(List.of(), false));
         } else {
-            var raw = model.complete(PLAN, Map.of("role", user.role(), "question", question,
-                    "history", history, "availableTools", catalog));
+            var raw = generate(PLAN, Map.of("role", user.role(), "question", question,
+                    "history", history, "availableTools", catalog), value -> ChatPlan.parse(value).isPresent());
             plan = raw.flatMap(ChatPlan::parse);
             if (plan.isEmpty()) {
                 LOG.info("chatbot fallback stage=plan reason={}", raw.isEmpty() ? "unavailable" : "invalid_plan");
@@ -287,9 +287,7 @@ public class GroundedChatService {
             if (overviewCounts) instructions += " Use exactly this format, replacing L, T and B with digits: L learners, T trainers, B batches.";
             String overview = overviewCounts ? facts.get("academy overview") : null;
             LOG.info("chatbot stage=read elapsedMs={}", (System.nanoTime() - readStart) / 1_000_000);
-            var output = model.complete(instructions, input);
-            long validationStart = System.nanoTime();
-            var reply = output
+            var reply = generate(instructions, input, value -> Optional.of(value)
                     .filter(s -> ChatEvidence.agrees(s, facts))
                     .filter(s -> !overviewCounts || matchesOverview(s, overview))
                     .filter(s -> !comparePending || ChatEvidence.validStatusExplanation(s))
@@ -297,11 +295,10 @@ public class GroundedChatService {
                     .filter(s -> !teluguExample || (s.codePoints().anyMatch(c -> Character.UnicodeScript.of(c)
                             == Character.UnicodeScript.TELUGU) && s.replaceAll("\\s+", "").contains("1/1=100%")))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")
-                            && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```"));
-            LOG.info("chatbot stage=validation accepted={} elapsedMs={}", reply.isPresent(),
-                    (System.nanoTime() - validationStart) / 1_000_000);
+                            && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```")).isPresent());
+            LOG.info("chatbot stage=validation accepted={}", reply.isPresent());
             if (reply.isEmpty()) {
-                LOG.info("chatbot fallback stage=answer reason={}", output.isEmpty() ? "unavailable" : "validation");
+                LOG.info("chatbot fallback stage=answer reason=no_valid_completion");
                 String fallback;
                 if (overviewCounts && overview != null) {
                     fallback = overview + ".";
@@ -332,6 +329,10 @@ public class GroundedChatService {
         } catch (RuntimeException unavailable) {
             return failure("PROCESSING_ERROR", "I couldn't retrieve the information. Please try again.");
         }
+    }
+
+    private Optional<String> generate(String system, Map<String, ?> input, java.util.function.Predicate<String> valid) {
+        return model.freeRouting() ? model.complete(system, input, valid) : model.complete(system, input).filter(valid);
     }
 
     private boolean matchesOverview(String answer, String facts) {
