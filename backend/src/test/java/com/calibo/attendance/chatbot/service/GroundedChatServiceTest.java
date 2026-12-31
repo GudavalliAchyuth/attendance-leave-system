@@ -59,7 +59,7 @@ class GroundedChatServiceTest {
         when(formatter.focusedMessage(eq(tool), any(), anyString())).thenReturn("one", "two");
         when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(tool)), Optional.of("First answer"),
                 Optional.of("{\"tools\":[],\"followUp\":true}"), Optional.of("A fresh explanation"));
-        var first = ask("What is my current situation?").orElseThrow();
+        var first = ask("Explain my current situation?").orElseThrow();
         assertEquals("First answer", first.message());
         assertEquals(tool.name(), first.tool());
         assertEquals("A fresh explanation", ask("Explain that in Telugu").orElseThrow().message());
@@ -245,5 +245,23 @@ class GroundedChatServiceTest {
         assertTrue(ask(question).isEmpty());
         assertEquals("LLM", ask(question).orElseThrow().answerSource());
         verifyNoInteractions(executor);
+    }
+
+    @Test void learnerAttachmentPromptExcludesFilterTextAndPrivateReasons() {
+        login(Role.LEARNER);
+        var row = Map.of("document", false, "applicationId", 23, "from", "2026-12-21",
+                "reason", "Private details", "status", "PENDING");
+        var data = Map.of("records", List.of(row));
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_LEAVE_ROSTER)),
+                Optional.of("No file attached."));
+        when(executor.execute(eq(GET_LEAVE_ROSTER), anyMap())).thenReturn(data);
+        when(formatter.focusedMessage(eq(GET_LEAVE_ROSTER), any(), anyString()))
+                .thenReturn("Overlapping all dates, Private details");
+        assertSame(data, ask("Show my leave documents").orElseThrow().data());
+        verify(model).complete(anyString(), argThat(input -> {
+            String facts = String.valueOf(input.get("facts"));
+            return facts.contains("No file attached") && !facts.contains("Overlapping")
+                    && !facts.contains("Private details") && !facts.contains("GET_LEAVE_ROSTER");
+        }));
     }
 }
