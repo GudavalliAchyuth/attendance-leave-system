@@ -1,0 +1,184 @@
+name: Isolated PR 44 live role checks
+on:
+  push:
+    branches: ['verify/chatbot-44-2f4bb02']
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: Maven regression with PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Prepare Maven and resolve dependencies
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          maven_dir="$RUNNER_TEMP/calibo-maven"
+          mkdir -p "$maven_dir"
+          docker run --rm --network none --entrypoint tar maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 \
+            -C /usr/share/maven -cf - . | tar -xf - -C "$maven_dir"
+          "$maven_dir/bin/mvn" --version
+          echo "$maven_dir/bin" >> "$GITHUB_PATH"
+          log="$RUNNER_TEMP/calibo-maven-resolution.log"
+          for attempt in 1 2 3; do
+            if "$maven_dir/bin/mvn" -B -ntp -U dependency:go-offline > "$log" 2>&1; then
+              cat "$log"
+              break
+            fi
+            cat "$log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Connection reset|Read timed out|Connect timed out' "$log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Prepare isolated browser
+        run: |
+          npm ci --prefix frontend --no-fund --no-audit
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          cat > "$RUNNER_TEMP/browser/roles.cjs" <<'JS'
+          const {chromium}=require('playwright-core');
+          const {spawn}=require('node:child_process');
+          const assert=require('node:assert/strict');
+          const [port,admin,trainer,learner]=process.argv.slice(2);
+          const dev=spawn(process.execPath,['node_modules/vite/bin/vite.js'],{cwd:'../frontend',stdio:'inherit'});
+          (async()=>{
+           let browser;
+           try {
+            for(let i=0;i<60;i++){try{if((await fetch('http://localhost:5173')).ok)break;}catch{} await new Promise(r=>setTimeout(r,500));}
+            browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+            const failures=[];
+            for(const [role,user,qs] of [
+             ['ADMIN',admin,[['How many batches were there in total?','GET_ACADEMY_OVERVIEW'],['How many learners were there?','GET_ACADEMY_OVERVIEW'],['Did the new batches get updated?','GET_ACADEMY_OVERVIEW']]],
+             ['TRAINER',trainer,[['Show my assigned learners','GET_ASSIGNED_LEARNERS'],['Was my leave approved?','ACCESS_DENIED']]],
+             ['LEARNER',learner,[['Show my attendance today, leave summary and upcoming holidays','SUCCESS'],['Show my leave documents','GET_LEAVE_ROSTER'],['Which learners took leave this month?','ACCESS_DENIED']]]
+            ]) {
+             const ctx=await browser.newContext();
+             const page=await ctx.newPage();
+             page.setDefaultTimeout(18000);
+             page.on('pageerror',err=>console.log('UI error',err.message.slice(0,150)));
+             page.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)});
+             await page.route('**/*',async route=>{
+               const u=new URL(route.request().url());
+               if(u.origin!=='http://localhost:5173')return route.abort();
+               return route.continue();
+             });
+             try {
+             await page.goto('http://localhost:5173');
+             await page.locator('input[autocomplete=username]:visible').fill(user);
+             await page.locator('input[autocomplete=current-password]').fill('IntegrationTest@2026');
+             await page.locator('button[type=submit]:visible').first().click();
+             await page.locator('[aria-label="Open Attendance Assistant"],[aria-label="Open academy assistant"]').first().click();
+             await page.waitForTimeout(500);
+             const box=page.locator('[placeholder="Ask me a question..."]:visible').first();
+             for (const [question,expected] of qs) {
+               await box.click(); await box.fill(question);
+               const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/chatbot/chat')&&r.request().method()==='POST');
+               if(question.startsWith('Did the')) await page.getByRole('button',{name:'Send message'}).click();
+               else await box.press('Enter');
+               const res=await response;
+               assert.equal(res.status(),200);
+               const result=(await res.json()).data;
+               console.log('ROLE44 UI',role,question,result.status,result.tool,result.message.slice(0,200));
+               if(result.status!==expected&&result.tool!==expected)failures.push(role+" answer: "+question);
+               if(question.startsWith('Did the')){
+                 assert.ok(result.message.includes('Edited role verification') && result.message.includes('last updated'));
+                 await page.getByText('Edited role verification',{exact:false}).last().waitFor({state:'visible'});
+               }
+               const phrase=result.message.split('\n')[0].replace(/[*#_]/g,'').trim().slice(0,16);
+               const visible=await page.waitForFunction(p=>document.body.innerText.replace(/[*#_]/g,'').includes(p),phrase,{timeout:3500}).then(()=>true,()=>false);
+               if(!visible)failures.push(role+" missing text "+phrase);
+               await box.waitFor();
+               await page.waitForFunction(()=>document.activeElement?.placeholder==='Ask me a question...',undefined,{timeout:1600}).catch(()=>{});
+               console.log('ROLE44 active',role,await page.evaluate(()=>[document.activeElement.tagName,document.activeElement.getAttribute('aria-label'),document.activeElement.placeholder]));
+               await page.keyboard.type('Next');
+               if(await box.inputValue()!=='Next') failures.push(role+" focus after "+question);
+               await box.fill('');
+             }
+             const moved=page.locator('[aria-label="Start new conversation"]');
+             await page.route('**/api/chatbot/chat',async r=>{await new Promise(done=>setTimeout(done,800));await r.continue()},{times:1});
+             await box.fill('Hello');
+             const greeting=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/chatbot/chat'));
+             await box.press('Enter');
+             await moved.focus();
+             assert.equal((await greeting).status(),200);
+             await page.waitForFunction(()=>!document.querySelector('[placeholder="Ask me a question..."]').readOnly);
+             assert.ok(await moved.evaluate(el=>el===document.activeElement),'focus moved unexpectedly');
+             console.log('ROLE44 deliberate focus check OK',role);
+             } catch(err) {console.log('ROLE44 failure',role,err.message.slice(0,740),await page.locator('body').innerText().then(s=>s.slice(-440))); failures.push(role);}
+             await ctx.close();
+            }
+           assert.deepEqual(failures,[]);
+           }finally{if(browser)await browser.close();dev.kill();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('backend/src/test/java/com/calibo/attendance/integration/LiveRole44Test.java')
+          s=p.read_text().replace('WebEnvironment.RANDOM_PORT','WebEnvironment.DEFINED_PORT')
+          marker='System.out.println("ROLE44 ALL THREE PASSED");'
+          assert s.count(marker)==1
+          p.write_text(s.replace(marker,marker+'''
+                  var ui=new ProcessBuilder("node",System.getenv("RUNNER_TEMP")+"/browser/roles.cjs",
+                          Integer.toString(port),admin.getUsername(),trainer.getUsername(),learner.getUsername())
+                          .redirectErrorStream(true).start();
+            ui.getInputStream().transferTo(System.out);
+                  assertTrue(ui.waitFor(150,java.util.concurrent.TimeUnit.SECONDS));
+                  assertEquals(0,ui.exitValue());'''))
+          PY
+      - name: Run tests against an isolated database
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          rootpw=$(openssl rand -hex 32)
+          pw=$(openssl rand -hex 32)
+          key=$(openssl rand -base64 32)
+          for value in "$rootpw" "$pw" "$key"; do echo "::add-mask::$value"; done
+          image=postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+          db=$(POSTGRES_PASSWORD="$rootpw" docker run -d --rm -e POSTGRES_PASSWORD \
+            -p 127.0.0.1:5432:5432 "$image")
+          trap 'docker rm -f -v "$db" >/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
+            sleep 2
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres
+          APP_PASSWORD="$pw" docker exec -i -e APP_PASSWORD "$db" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv pw APP_PASSWORD
+          CREATE ROLE attendance_app LOGIN PASSWORD :'pw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE attendance_test_db OWNER attendance_app;
+          SQL
+          url=jdbc:postgresql://127.0.0.1:5432/attendance_test_db
+          export SPRING_PROFILES_ACTIVE=test TEST_DB_URL="$url" DB_URL="$url"
+          export SPRING_DATASOURCE_URL="$url" SPRING_FLYWAY_URL="$url"
+          export TEST_DB_USERNAME=attendance_app DB_USERNAME=attendance_app
+          export SPRING_DATASOURCE_USERNAME=attendance_app SPRING_FLYWAY_USER=attendance_app
+          export TEST_DB_PASSWORD="$pw" DB_PASSWORD="$pw"
+          export SPRING_FLYWAY_PASSWORD="$pw" SPRING_DATASOURCE_PASSWORD="$pw"
+          export JWT_SECRET="$key" APP_SECURITY_JWT_SECRET="$key"
+          export JWT_ISSUER=calibo-attendance JWT_AUDIENCE=calibo-attendance-api JWT_ACCESS_TOKEN_EXPIRATION=15m
+          "$RUNNER_TEMP/calibo-maven/bin/mvn" -B -ntp -Dtest=LiveRole44Test -DfailIfNoTests=true test
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          suites = [ET.parse(f).getroot() for f in Path('target/surefire-reports').glob('TEST-*.xml')]
+          counts = {k: sum(int(s.get(k, 0)) for s in suites) for k in ('tests','failures','errors','skipped')}
+          print(counts)
+          if not counts['tests'] or any(counts[k] for k in ('failures','errors','skipped')):
+              raise SystemExit('Review Maven test results')
+          PY
+
