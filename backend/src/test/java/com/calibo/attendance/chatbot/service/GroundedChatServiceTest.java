@@ -334,4 +334,27 @@ class GroundedChatServiceTest {
         assertEquals("CLARIFICATION_REQUIRED", ask("Explain that again.").orElseThrow().status());
         verifyNoInteractions(executor);
     }
+
+    @Test void teluguWorkedExampleSurvivesTimeoutAndRejectsEnglishOrWrongMath() {
+        login(Role.LEARNER);
+        String explanation = "పెండింగ్ రోజులను లెక్కలో చేర్చరు కాబట్టి హాజరు 1 / 1 = 100%.";
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("Pending days are excluded, so 1 / 1 = 100%."),
+                Optional.empty(), Optional.of("Pending days are excluded, 1 / 1 = 100%."),
+                Optional.of("హాజరు 1 / 2 = 100%."), Optional.of(explanation));
+        assertEquals("LLM", ask("Why can attendance percentage be 100% when some days are still pending?")
+                .orElseThrow().answerSource());
+        for (int i = 0; i < 3; i++) {
+            var result = ask("Explain that in Telugu.").orElseThrow();
+            assertEquals("RULES", result.answerSource());
+            assertTrue(result.message().contains("పెండింగ్"));
+            assertTrue(result.message().contains("1 / 1 = 100%"));
+            assertNull(result.data());
+        }
+        var translated = ask("Translate that into Telugu.").orElseThrow();
+        assertEquals("LLM", translated.answerSource());
+        assertEquals(explanation, translated.message());
+        verifyNoInteractions(executor);
+        verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
+    }
 }
