@@ -373,7 +373,7 @@ public class ChatbotOrchestrationService {
                 && !directQuestion.matches("(?s).*\\b(add|create|delete|edit|policy|how to|mark|remove)\\b.*")) {
             selection = new ChatbotIntentService.ToolSelection(ChatbotToolName.GET_UPCOMING_HOLIDAYS,
                     Map.of("question",normalizedQuestion));
-        } else if (llmService != null && selection.toolName() == ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE) {
+        } else if (llmService != null && !llmService.firstEnabled() && selection.toolName() == ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE) {
             var routed = safeRoute(normalizedQuestion);
             if (routed.isPresent()) {
                 var tool = routed.get();
@@ -441,7 +441,7 @@ public class ChatbotOrchestrationService {
                                     result
                             )
                             : focusedMessage(toolName, result, normalizedQuestion);
-            String explanation = llmService == null || toolName == ChatbotToolName.GET_LEARNER_DETAILS ? null : safeExplanation(toolName, normalizedQuestion, message);
+            String explanation = llmService == null || llmService.firstEnabled() || toolName == ChatbotToolName.GET_LEARNER_DETAILS ? null : safeExplanation(toolName, normalizedQuestion, message);
             if (explanation != null) message += "\n\nAI explanation: " + explanation;
 
             return response(
@@ -518,7 +518,8 @@ public class ChatbotOrchestrationService {
         );
 
         result.put("readOnly", true);
-        result.put("mode", llmService != null && llmService.routingEnabled() ? "HYBRID" : "RULE_BASED");
+        result.put("mode", llmService != null && llmService.firstEnabled() ? "LLM_FIRST" :
+                llmService != null && llmService.routingEnabled() ? "HYBRID" : "RULE_BASED");
 
         return result;
     }
@@ -546,7 +547,7 @@ public class ChatbotOrchestrationService {
         }
     }
 
-    private String focusedMessage(ChatbotToolName tool, Object result, String question) {
+    String focusedMessage(ChatbotToolName tool, Object result, String question) {
         if (result instanceof Map<?, ?> data) {
             String text = question.toLowerCase(java.util.Locale.ROOT);
             if (text.contains("how many") || text.contains("number of") || text.contains("count")) {

@@ -27,6 +27,29 @@ public class ChatbotLlmService {
     private boolean allowCloud;
     @Value("${CHATBOT_LLM_ALLOW_QUESTION_CLOUD:false}")
     private boolean allowQuestionCloud;
+    // The old cloud permissions only cover topic words. Full context needs separate consent.
+    @Value("${CHATBOT_LLM_ALLOW_CONTEXT_CLOUD:false}")
+    private boolean allowContextCloud;
+
+    boolean firstEnabled() {
+        return routingEnabled() && ("ollama".equalsIgnoreCase(provider) || allowContextCloud);
+    }
+
+    Optional<String> complete(String system, Map<String, ?> input) {
+        if (!firstEnabled()) return Optional.empty();
+        try {
+            String prompt = mapper.writeValueAsString(input);
+            if (prompt.length() > 48000) return Optional.empty();
+            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false)
+                    .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception unavailable) {
+            // Do not log user prompts, provider bodies or credentials.
+        }
+        return Optional.empty();
+    }
+
     private static final int CLOUD_TIMEOUT_SECONDS = 6;
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -154,6 +177,10 @@ public class ChatbotLlmService {
 
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
+        if (!routing && firstEnabled()) {
+            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", 950, "temperature", 0) : 950);
+            if (!local) body.put("temperature", 0);
+        }
         if (routing && !local) {
             body.put("max_tokens", 512);
             var labels = List.of("ROSTER","DAILY","MONTHLY","ATTENDANCE","LEAVE","HOLIDAYS",
@@ -181,6 +208,8 @@ public class ChatbotLlmService {
         if (status < 200 || status >= 300)
             return Optional.empty();
         JsonNode root = mapper.readTree(response.body());
+        if (local && (!root.path("done").asBoolean(true) || "length".equals(root.path("done_reason").asText())))
+            return Optional.empty();
         String output = (local ? root.path("message").path("content")
                 : root.path("choices").path(0).path("message").path("content")).asText("");
         if (!local) {

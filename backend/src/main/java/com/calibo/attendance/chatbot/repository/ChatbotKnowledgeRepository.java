@@ -69,6 +69,17 @@ public class ChatbotKnowledgeRepository {
         );
     }
 
+    // Include every active module and business rule visible to this role.
+    public List<Map<String, Object>> assistantReference(String role) {
+        validateRole(role);
+        return jdbcTemplate.queryForList("""
+                SELECT title, content, navigation_path
+                FROM chatbot_knowledge
+                WHERE active = TRUE AND target_role IN ('ALL', ?)
+                ORDER BY module_name, knowledge_key
+                """, role);
+    }
+
     public List<Map<String, Object>> findAvailableModules(
             String role
     ) {

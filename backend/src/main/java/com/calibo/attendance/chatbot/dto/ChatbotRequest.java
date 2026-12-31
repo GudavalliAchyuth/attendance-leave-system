@@ -22,9 +22,15 @@ public record ChatbotRequest(
         @Positive(
                 message = "Previous application ID must be positive."
         )
-        Long previousApplicationId
+        Long previousApplicationId,
+
+        java.util.UUID conversationId
 
 ) {
+
+    public ChatbotRequest(String question, String previousTool, Long previousApplicationId) {
+        this(question, previousTool, previousApplicationId, null);
+    }
 
     // Maintain compatibility with existing callers.
 

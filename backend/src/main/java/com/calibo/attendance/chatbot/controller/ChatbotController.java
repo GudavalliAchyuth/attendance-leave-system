@@ -33,6 +33,9 @@ public class ChatbotController {
     private final ChatbotConversationContextService
             conversationContextService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.calibo.attendance.chatbot.service.GroundedChatService groundedChat;
+
     public ChatbotController(
             ChatbotOrchestrationService orchestrationService,
             AuthorizationService authorizationService,
@@ -94,6 +97,14 @@ public class ChatbotController {
                     "Please shorten your question "
                     + "and include the relevant leave date."
             );
+        }
+
+        if (groundedChat != null) {
+            var answer = groundedChat.answer(request, context);
+            if (answer.isPresent()) {
+                return ResponseEntity.ok(ApiResponse.success(
+                        "Chatbot request processed successfully.", answer.get()));
+            }
         }
 
         // Record-specific or normal orchestration.
