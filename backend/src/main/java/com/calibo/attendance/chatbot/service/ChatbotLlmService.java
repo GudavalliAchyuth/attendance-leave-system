@@ -183,7 +183,7 @@ public class ChatbotLlmService {
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
         if (!routing && firstEnabled()) {
-            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", 600, "num_ctx", 8192, "temperature", 0) : 950);
+            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", planning ? 100 : 450, "num_ctx", 8192, "temperature", 0) : 950);
             if (!local) body.put("temperature", 0);
         }
         if (planning) {
@@ -213,7 +213,7 @@ public class ChatbotLlmService {
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
                 .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 20 : CLOUD_TIMEOUT_SECONDS))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 45 : CLOUD_TIMEOUT_SECONDS))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         if (!local)
             builder.header("Authorization", "Bearer " + apiKey);

@@ -20,7 +20,7 @@ public class GroundedChatService {
             Plan a read-only Calibo academy answer. Return only valid JSON, exactly
             {"tools":[],"followUp":false}. Fill tools with up to three exact names from availableTools.
             Use [] for general app guidance, policy explanations, greetings and unrelated questions.
-            Select live tools whenever the question depends on actual records, including why, examples,
+            Use GET_MY_NOTIFICATIONS for unread notifications. Select live tools whenever the question depends on actual records, including why, examples,
             calculations, what-if and comparisons about the user's data. For my attendance percentage
             use GET_MY_ATTENDANCE_SUMMARY. For attachments use GET_LEAVE_ROSTER.
             For latest saved batches use GET_ACADEMY_OVERVIEW. For specific leave applications use
@@ -79,15 +79,17 @@ public class GroundedChatService {
         String question = request.question().strip();
         var catalog = registry.getAvailableTools().stream()
                 .filter(t -> t.name() != GET_MODULE_KNOWLEDGE && t.name() != GET_MODULE_UPDATES)
-                .map(t -> t.name() + " - " + t.description()).toList();
+                .map(t -> t.name().name()).toList();
         var plan = model.complete(PLAN, Map.of("role", user.role(), "question", question,
                 "history", history, "availableTools", catalog)).flatMap(ChatPlan::parse);
         if (plan.isEmpty()) return Optional.empty();
 
         var tools = plan.get().tools();
-        boolean follow = plan.get().followUp() && !history.isEmpty();
+        boolean referBack = !history.isEmpty() && question.toLowerCase(Locale.ROOT)
+                .matches("(?s)^(?:please )?(?:explain|translate|repeat|summarize|simplify) (?:that|those|it|the last answer)\\b.*");
+        boolean follow = !history.isEmpty() && (referBack || plan.get().followUp());
         if (context.applicationId() != null) tools = List.of(GET_MY_LEAVE_APPLICATIONS);
-        else if (follow && tools.isEmpty()) tools = history.getLast().tools();
+        else if (referBack || (follow && tools.isEmpty())) tools = history.getLast().tools();
         for (var tool : tools) {
             if (!registry.isAllowed(tool)) return denied();
             if (tool == GET_MODULE_KNOWLEDGE || tool == GET_MODULE_UPDATES) return Optional.empty();
@@ -123,7 +125,8 @@ public class GroundedChatService {
                     data = result;
                 }
             }
-            var reference = knowledge.assistantReference(user.role().name());
+            var reference = ChatReference.select(knowledge.assistantReference(user.role().name()),
+                    question + " " + query + " " + tools);
             var reply = model.complete(WRITE, Map.of("role", user.role(), "question", question,
                     "history", follow ? history : List.of(), "reference", reference, "facts", facts))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")

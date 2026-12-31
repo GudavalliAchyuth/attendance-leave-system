@@ -148,4 +148,28 @@ class GroundedChatServiceTest {
         ReflectionTestUtils.setField(client, "allowContextCloud", true);
         assertTrue(client.firstEnabled());
     }
+
+    @Test void keepsMostRelevantRoleKnowledgeAndLimitsPromptSize() {
+        var entries = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < 15; i++) entries.add(Map.of("title", "Leave policy " + i));
+        entries.add(Map.of("title", "Attendance percentage", "content", "Unresolved days are excluded."));
+        var selected = ChatReference.select(entries, "Why is my attendance percentage provisional?");
+        assertEquals(4, selected.size());
+        assertEquals("Attendance percentage", selected.getFirst().get("title"));
+    }
+
+    @Test void explicitFollowUpRefreshesTheLastToolEvenWhenPlannerMissesTheReference() {
+        login(Role.TRAINER);
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_ASSIGNED_LEARNERS)),
+                Optional.of("Three assigned learners."), Optional.of("{\"tools\":[],\"followUp\":false}"),
+                Optional.of("Now there are four."));
+        when(executor.execute(GET_ASSIGNED_LEARNERS, Map.of()))
+                .thenReturn(Map.of("totalLearners", 3), Map.of("totalLearners", 4));
+        when(formatter.focusedMessage(eq(GET_ASSIGNED_LEARNERS), any(), anyString())).thenReturn("3", "4");
+        ask("How many assigned learners do I have?").orElseThrow();
+        var reply = ask("Explain that again.").orElseThrow();
+        assertEquals("LLM", reply.answerSource());
+        assertEquals(Map.of("totalLearners", 4), reply.data());
+        verify(executor, times(2)).execute(GET_ASSIGNED_LEARNERS, Map.of());
+    }
 }
