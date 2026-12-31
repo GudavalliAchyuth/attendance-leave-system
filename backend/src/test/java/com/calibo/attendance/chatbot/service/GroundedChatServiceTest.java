@@ -275,4 +275,17 @@ class GroundedChatServiceTest {
         assertFalse(ChatEvidence.agrees("There are 10 learners.", zero));
         assertTrue(ChatEvidence.agrees("There are zero trainers and learners.", zero));
     }
+
+    @Test void statusComparisonOmitsUnrelatedLeaveDurationsAndRejectsContradictions() {
+        login(Role.ADMIN);
+        when(knowledge.assistantReference("ADMIN")).thenReturn(List.of(Map.of("title", "Attendance Statuses"),
+                Map.of("title", "Leave Application Statuses"), Map.of("title", "Half-Day Leave and Attendance")));
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of("It is a half-day request."),
+                Optional.of("Pending leave awaits approval. Pending attendance is unresolved."));
+        String q = "What is the difference between pending leave and pending attendance?";
+        assertTrue(ask(q).isEmpty());
+        assertEquals("LLM", ask(q).orElseThrow().answerSource());
+        verify(model, times(2)).complete(anyString(), argThat(m -> !m.toString().contains("Half-Day")));
+        verifyNoInteractions(executor);
+    }
 }
