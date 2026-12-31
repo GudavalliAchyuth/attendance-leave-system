@@ -40,7 +40,7 @@ public class ChatbotLlmService {
         try {
             String prompt = mapper.writeValueAsString(input);
             if (prompt.length() > 48000) return Optional.empty();
-            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false)
+            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.containsKey("availableTools"))
                     .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -175,11 +175,26 @@ public class ChatbotLlmService {
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing) throws Exception {
 
+        return chat(local, system, prompt, routing, false);
+    }
+
+    private Optional<String> chat(boolean local, String system, String prompt, boolean routing,
+            boolean planning) throws Exception {
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
         if (!routing && firstEnabled()) {
-            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", 950, "temperature", 0) : 950);
+            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", 600, "num_ctx", 8192, "temperature", 0) : 950);
             if (!local) body.put("temperature", 0);
+        }
+        if (planning) {
+            var schema = Map.of("type", "object", "additionalProperties", false,
+                    "required", List.of("tools", "followUp"),
+                    "properties", Map.of("followUp", Map.of("type", "boolean"), "tools",
+                            Map.of("type", "array", "maxItems", 3, "items", Map.of("type", "string",
+                                    "enum", java.util.Arrays.stream(ChatbotToolName.values()).map(Enum::name).toList()))));
+            if (local) body.put("format", schema);
+            else body.put("response_format", Map.of("type","json_schema","json_schema",
+                    Map.of("name","chat_plan","strict",true,"schema",schema)));
         }
         if (routing && !local) {
             body.put("max_tokens", 512);
@@ -210,8 +225,10 @@ public class ChatbotLlmService {
         JsonNode root = mapper.readTree(response.body());
         if (local && (!root.path("done").asBoolean(true) || "length".equals(root.path("done_reason").asText())))
             return Optional.empty();
-        String output = (local ? root.path("message").path("content")
-                : root.path("choices").path(0).path("message").path("content")).asText("");
+        var content = local ? root.path("message").path("content")
+                : root.path("choices").path(0).path("message").path("content");
+        if (!content.isTextual() || root.hasNonNull("error")) return Optional.empty();
+        String output = content.textValue();
         if (!local) {
             var choice = root.path("choices").path(0);
             String finish = choice.path("finish_reason").asText("");

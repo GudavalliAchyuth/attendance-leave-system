@@ -16,9 +16,16 @@ public record ChatbotResponse(
 
         Object data,
 
-        Instant generatedAt
+        Instant generatedAt,
+        String answerSource
 
 ) {
+
+    public ChatbotResponse(boolean success, String status, String message, String tool,
+            Object data, Instant generatedAt) {
+        this(success, status, message, tool, data, generatedAt,
+                success && !"CLARIFICATION_REQUIRED".equals(status) ? "RULES" : "SYSTEM");
+    }
 
     public static ChatbotResponse from(
             Map<String, Object> result

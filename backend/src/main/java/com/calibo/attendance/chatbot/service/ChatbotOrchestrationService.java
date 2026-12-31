@@ -568,7 +568,8 @@ public class ChatbotOrchestrationService {
                 out.append("\n- ").append(a.get("learner")).append(" (").append(a.get("code"))
                         .append(") | ").append(a.get("from")).append(" to ").append(a.get("to"))
                         .append(" | ").append(a.get("type")).append(" | ").append(a.get("status"));
-                if (Boolean.FALSE.equals(a.get("document"))) out.append(" | No document available to download");
+                if (Boolean.TRUE.equals(a.get("document"))) out.append(" | Document attached");
+                else if (Boolean.FALSE.equals(a.get("document"))) out.append(" | No document available to download");
                 if (a.get("reason") != null) out.append("\n  Reason: ").append(a.get("reason"));
             }
         }

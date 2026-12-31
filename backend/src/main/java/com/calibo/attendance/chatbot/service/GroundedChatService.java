@@ -131,7 +131,7 @@ public class GroundedChatService {
             if (reply.isEmpty()) return Optional.empty();
             memory.add(key, new ChatMemory.Turn(query, tools));
             return Optional.of(new ChatbotResponse(true, "SUCCESS", reply.get(),
-                    primary == null ? null : primary.name(), data, Instant.now()));
+                    primary == null ? null : primary.name(), data, Instant.now(), "LLM"));
         } catch (ForbiddenException denied) {
             return denied();
         } catch (ResourceNotFoundException missing) {

@@ -139,4 +139,22 @@ class ChatbotLlmServiceTest {
         for (int i = 0; i < 5; i++) assertTrue(service.route("my attendance today").isEmpty());
         assertEquals(ChatbotToolName.GET_TODAY_ATTENDANCE, service.route("my attendance today").orElseThrow());
     }
+
+    @Test void firstModeCloudHandlesTimeoutHttpFailuresAndIncompleteGeneration() {
+        ReflectionTestUtils.setField(service, "provider", "openrouter");
+        ReflectionTestUtils.setField(service, "allowCloud", true);
+        ReflectionTestUtils.setField(service, "allowQuestionCloud", true);
+        ReflectionTestUtils.setField(service, "allowContextCloud", true);
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(429, 503, 200);
+        when(response.body()).thenReturn("bad json",
+                "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"partial\"}}]}",
+                "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"Complete answer\"}}]}");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new java.net.http.HttpTimeoutException("timeout")))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(response));
+        var input = java.util.Map.of("question", "What does pending mean?");
+        for (int i = 0; i < 5; i++) assertTrue(service.complete("Answer", input).isEmpty());
+        assertEquals("Complete answer", service.complete("Answer", input).orElseThrow());
+    }
 }
