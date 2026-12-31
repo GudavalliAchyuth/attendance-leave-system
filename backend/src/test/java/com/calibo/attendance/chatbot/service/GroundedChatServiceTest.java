@@ -381,4 +381,32 @@ class GroundedChatServiceTest {
         assertFalse(ask("How many assigned learners do I have?").orElseThrow().success());
         verifyNoInteractions(executor);
     }
+
+    private static final String OVERVIEW = "Give me an academy overview with total learner, trainer and batch counts.";
+
+    @Test void overviewSurvivesModelFailureAndRestatementRefreshesAllThreeTotals() {
+        login(Role.ADMIN);
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.empty(), Optional.of("There are 99 learners."),
+                Optional.of("The academy has 10 learners, 4 trainers, and 0 batches."));
+        when(executor.execute(GET_ACADEMY_OVERVIEW, Map.of())).thenReturn(
+                Map.of("totalLearners", 9, "totalTrainers", 4, "totalBatches", 2, "activeBatches", 1),
+                Map.of("totalLearners", 10, "totalTrainers", 4, "totalBatches", 0));
+        var first = ask(OVERVIEW).orElseThrow();
+        assertEquals("RULES", first.answerSource());
+        assertEquals("Total Learners: 9, Total Trainers: 4, Total Batches: 2.", first.message());
+        var again = ask("Explain that again in one sentence.").orElseThrow();
+        assertEquals("RULES", again.answerSource());
+        assertEquals("Total Learners: 10, Total Trainers: 4, Total Batches: 0.", again.message());
+        assertEquals("LLM", ask("Explain that again.").orElseThrow().answerSource());
+        verify(executor, times(3)).execute(GET_ACADEMY_OVERVIEW, Map.of());
+        verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"TRAINER", "LEARNER"})
+    void overviewCountsRemainAdminOnly(Role role) {
+        login(role);
+        assertEquals("ACCESS_DENIED", ask(OVERVIEW).orElseThrow().status());
+        verifyNoInteractions(executor);
+    }
 }
