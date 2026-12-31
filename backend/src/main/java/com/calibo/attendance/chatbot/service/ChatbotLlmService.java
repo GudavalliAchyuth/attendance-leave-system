@@ -39,6 +39,11 @@ public class ChatbotLlmService {
         if (!firstEnabled()) return Optional.empty();
         try {
             String prompt = mapper.writeValueAsString(input);
+            if (input.get("facts") instanceof Map<?, ?> facts && !facts.isEmpty()
+                    && List.of().equals(input.get("reference")) && List.of().equals(input.get("history"))) {
+                prompt = "Question: " + mapper.writeValueAsString(input.get("question"))
+                        + "\nAuthorized facts for this question:\n" + mapper.writeValueAsString(facts);
+            }
             if (prompt.length() > 48000) return Optional.empty();
             return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
                     .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
