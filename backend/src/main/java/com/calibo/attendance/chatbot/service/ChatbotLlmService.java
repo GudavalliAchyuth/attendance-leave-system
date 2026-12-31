@@ -24,6 +24,14 @@ public class ChatbotLlmService {
     private String model;
     @Value("${OPENROUTER_API_KEY:}")
     private String apiKey;
+    @Value("${CHATBOT_GROQ_ENABLED:false}")
+    private boolean groqEnabled;
+    @Value("${GROQ_API_KEY:}")
+    private String groqKey;
+
+    private boolean groqAvailable() {
+        return groqEnabled && groqKey != null && !groqKey.isBlank() && freeRouting();
+    }
     @Value("${CHATBOT_LLM_ALLOW_CLOUD:false}")
     private boolean allowCloud;
     @Value("${CHATBOT_LLM_ALLOW_QUESTION_CLOUD:false}")
@@ -65,25 +73,31 @@ public class ChatbotLlmService {
             }
             List<?> tools = input.get("availableTools") instanceof List<?> names ? names : List.of();
             boolean free = freeRouting();
+            boolean secondary = groqAvailable();
             for (int attempt = 0; attempt < (free ? 2 : 1); attempt++) {
                 if (Thread.currentThread().isInterrupted()) break;
+                boolean groq = secondary && attempt == 1;
                 try {
-                    var result = chat("ollama".equalsIgnoreCase(provider), system, prompt, false, tools, attempt > 0)
+                    var result = chat("ollama".equalsIgnoreCase(provider), system, prompt, false, tools, attempt > 0, groq)
                             .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
                     outcome = result.isPresent() ? "received" : "empty_or_invalid";
-                    if (result.isPresent() && valid.test(result.get())) return result;
+                    if (result.isPresent() && valid.test(result.get())) {
+                        if (groq) LOG.info("chatbot provider=groq stage={} accepted=true", stage);
+                        return result;
+                    }
                     if (result.isPresent()) outcome = "validation";
                 } catch (ProviderStatus terminal) {
-                    // OpenRouter has already applied model failover. Respect shared quota and auth errors.
+                    // Never retry the same service after a terminal status, including HTTP 429.
                     outcome = "http_error";
-                    return Optional.empty();
+                    if (!secondary || groq) return Optional.empty();
                 } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException
                         | java.io.IOException failure) {
                     if (!free || attempt > 0) throw failure;
                     outcome = "transport_or_decode";
                 }
                 if (free && attempt == 0)
-                    LOG.info("chatbot alternate stage={} reason={}", stage, outcome);
+                    LOG.info("chatbot alternate stage={} reason={} next={}", stage, outcome,
+                            secondary ? "groq" : "openrouter");
             }
             return Optional.empty();
         } catch (InterruptedException e) {
@@ -230,7 +244,7 @@ public class ChatbotLlmService {
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing) throws Exception {
 
-        return chat(local, system, prompt, routing, List.of(), false);
+        return chat(local, system, prompt, routing, List.of(), false, false);
     }
 
     List<String> freeModels(boolean alternate) {
@@ -241,7 +255,8 @@ public class ChatbotLlmService {
     private static final class ProviderStatus extends Exception {}
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing,
-            List<?> allowedTools, boolean alternate) throws Exception {
+            List<?> allowedTools, boolean alternate, boolean groq) throws Exception {
+        if (groq && (local || routing || !alternate || !groqAvailable())) return Optional.empty();
         boolean planning = !allowedTools.isEmpty();
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
@@ -273,28 +288,36 @@ public class ChatbotLlmService {
             body.put("provider", Map.of("require_parameters",true));
             body.put("temperature", 0);
         }
-        if (!routing && !local && freeRouting()) {
+        if (groq) {
+            body.put("model", "openai/gpt-oss-20b");
+            body.put("max_completion_tokens", body.remove("max_tokens"));
+            body.put("reasoning_effort", "low");
+            body.put("include_reasoning", false);
+        } else if (!routing && !local && freeRouting()) {
             body.remove("model");
             body.put("models", freeModels(alternate));
         }
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
-                .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
+                .create(local ? "http://127.0.0.1:11434/api/chat"
+                        : groq ? "https://api.groq.com/openai/v1/chat/completions"
+                        : "https://openrouter.ai/api/v1/chat/completions");
         Duration cloudTimeout = planning || routing ? CLOUD_PLAN_TIMEOUT : CLOUD_ANSWER_TIMEOUT;
         HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(local ? Duration.ofSeconds(45) : cloudTimeout)
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         if (!local)
-            builder.header("Authorization", "Bearer " + apiKey);
+            builder.header("Authorization", "Bearer " + (groq ? groqKey : apiKey));
         HttpResponse<String> response = local ? client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
                 : timedCloudRequest(builder.build());
         int status = response.statusCode();
         if (status < 200 || status >= 300) {
-            LOG.info("chatbot provider stage={} httpStatus={}", routing ? "route" : planning ? "plan" : "answer", status);
+            LOG.info("chatbot provider={} stage={} httpStatus={}", local ? "ollama" : groq ? "groq" : "openrouter",
+                    routing ? "route" : planning ? "plan" : "answer", status);
             throw new ProviderStatus();
         }
         JsonNode root = mapper.readTree(response.body());
         if (root == null) return Optional.empty();
-        if (!local && !routing && freeRouting()) {
+        if (!local && !routing && !groq && freeRouting()) {
             String selected = root.path("model").asText("");
             String route = selected.startsWith("google/gemma-4-26b-a4b-it") ? "gemma26"
                     : selected.startsWith("google/gemma-4-31b-it") ? "gemma31" : "other";
