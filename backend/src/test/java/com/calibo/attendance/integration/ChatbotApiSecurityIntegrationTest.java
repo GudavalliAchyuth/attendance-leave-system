@@ -220,7 +220,7 @@ void cleanUp() {
                                 "http://localhost:"
                                         + port + path
                         )
-                ).timeout(Duration.ofSeconds(20));
+                ).timeout(Duration.ofSeconds(100));
 
         if (accessToken != null) {
 
@@ -843,5 +843,24 @@ void shouldNotRevealWhetherRestrictedApplicationExists()
         var result = json(response).get("data");
         assertEquals("ACCESS_DENIED",result.get("status").stringValue());
         assertTrue(!result.has("data") || result.get("data").isNull());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void isolatedRoleSmoke(Role role) throws Exception {
+        var user = createUser(role);
+        var token = token(user);
+        var id = UUID.randomUUID().toString();
+        String q = switch(role) {
+            case ADMIN -> "Explain the difference between a pending leave request and a pending attendance mark in two sentences.";
+            case TRAINER -> "How is a late arrival counted in the attendance percentage? Explain in one sentence.";
+            default -> "Why can attendance percentage be 100% when some days are still pending? Explain with a simple example in two sentences.";
+        };
+        var response = send("POST", CHAT_PATH, Map.of("question",q,"conversationId",id),token);
+        assertEquals(200,response.statusCode());
+        var result = json(response).get("data");
+        System.out.println("SYNTHETIC " + role + " " + result.get("answerSource") + " " + result.get("message"));
+        assertEquals("LLM",result.get("answerSource").stringValue());
+        assertFalse(result.get("message").stringValue().isBlank());
     }
 }
