@@ -197,4 +197,43 @@ class GroundedChatServiceTest {
         assertEquals("ACCESS_DENIED", ask("Show the academy overview").orElseThrow().status());
         verifyNoInteractions(executor, knowledge);
     }
+
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"ADMIN", "TRAINER", "LEARNER"})
+    void policyExplanationsUseRoleReferenceWithoutRecordReads(Role role) {
+        login(role);
+        when(knowledge.assistantReference(role.name())).thenReturn(List.of(Map.of("title", "Attendance rules")));
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of("Late counts as attended."));
+        var result = ask("How is a late arrival counted in attendance?").orElseThrow();
+        assertEquals("LLM", result.answerSource());
+        assertNull(result.tool());
+        verify(knowledge).assistantReference(role.name());
+        verifyNoInteractions(executor, live);
+        verify(model).complete(anyString(), anyMap());
+    }
+
+    @Test void documentActionsWinOverDuplicateLeaveQueries() {
+        login(Role.LEARNER);
+        var rows = Map.of("records", List.of(Map.of("document", true, "applicationId", 81)));
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_MY_LEAVE_APPLICATIONS)),
+                Optional.of("There is one attachment."));
+        when(executor.execute(eq(GET_LEAVE_ROSTER), anyMap())).thenReturn(rows);
+        when(formatter.focusedMessage(eq(GET_LEAVE_ROSTER), any(), anyString())).thenReturn("Document attached");
+        var result = ask("Show my leave documents").orElseThrow();
+        assertEquals("GET_LEAVE_ROSTER", result.tool());
+        assertSame(rows, result.data());
+        verify(executor, never()).execute(eq(GET_MY_LEAVE_APPLICATIONS), anyMap());
+    }
+
+    @Test void onlyRequestedCountTypesReachTheWriter() {
+        login(Role.ADMIN);
+        var totals = Map.of("totalUsers", 9, "totalTrainers", 2, "totalLearners", 6, "totalBatches", 1);
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_ACADEMY_OVERVIEW)),
+                Optional.of("There are two trainers and six learners."));
+        when(executor.execute(GET_ACADEMY_OVERVIEW, Map.of())).thenReturn(totals);
+        when(formatter.focusedMessage(eq(GET_ACADEMY_OVERVIEW), any(), anyString())).thenReturn("All users: 9");
+        var result = ask("Give the total trainers and learners").orElseThrow();
+        assertEquals("LLM", result.answerSource());
+        verify(model).complete(anyString(), argThat(m -> String.valueOf(m.get("facts")).contains("Total Learners: 6, Total Trainers: 2")));
+    }
 }
