@@ -4,6 +4,8 @@ package com.calibo.attendance.attendance.service;
 import com.calibo.attendance.common.enums.AttendanceStatus;
 
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.calibo.attendance.settings.service.SystemSettingsReader;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -11,6 +13,18 @@ import java.util.Collection;
 
 @Service
 public class AttendanceCalculationService {
+
+    private final SystemSettingsReader settings;
+
+    // Standalone calculator for the original BRD examples and pure unit tests.
+    public AttendanceCalculationService() {
+        this.settings = null;
+    }
+
+    @Autowired
+    public AttendanceCalculationService(SystemSettingsReader settings) {
+        this.settings = settings;
+    }
 
     private static final BigDecimal ZERO =
             BigDecimal.ZERO;
@@ -47,6 +61,13 @@ public class AttendanceCalculationService {
 
     public CalculationResult calculate(
             Collection<DayAttendance> workingDays) {
+        return calculate(workingDays, settings == null
+                ? AttendanceCalculationPolicy.BRD_DEFAULT : settings.getAttendanceCalculationPolicy());
+    }
+
+    public CalculationResult calculate(Collection<DayAttendance> workingDays,
+            AttendanceCalculationPolicy policy) {
+        java.util.Objects.requireNonNull(policy, "Attendance calculation policy");
 
         long totalWorkingDays = 0;
         long presentCount = 0;
@@ -86,6 +107,19 @@ public class AttendanceCalculationService {
             approvedLeaveDays =
                     approvedLeaveDays.add(leaveFraction);
 
+            // Count only the approved portion; the remaining half still follows its mark.
+            switch (policy.approvedLeaveTreatment()) {
+                case EXCLUDED -> { }
+                case COUNT_AS_ABSENT -> {
+                    countableDays = countableDays.add(leaveFraction);
+                    absentDays = absentDays.add(leaveFraction);
+                }
+                case COUNT_AS_PRESENT -> {
+                    countableDays = countableDays.add(leaveFraction);
+                    attendedDays = attendedDays.add(leaveFraction);
+                }
+            }
+
             if (leaveFraction.compareTo(ONE) == 0) {
 
                 fullDayLeaveCount++;
@@ -115,23 +149,21 @@ public class AttendanceCalculationService {
                 case LATE -> {
 
                     lateCount++;
-
-                    attendedDays = attendedDays.add(
-                            availableFraction);
-
-                    countableDays = countableDays.add(
-                            availableFraction);
+                    BigDecimal credit = policy.lateCredit(availableFraction);
+                    attendedDays = attendedDays.add(credit);
+                    if (credit.compareTo(availableFraction) < 0) {
+                        absentDays = absentDays.add(availableFraction.subtract(credit));
+                    }
+                    countableDays = countableDays.add(availableFraction);
                 }
 
                 case ABSENT -> {
 
                     absentCount++;
-
-                    absentDays = absentDays.add(
-                            availableFraction);
-
-                    countableDays = countableDays.add(
-                            availableFraction);
+                    if (policy.countAbsence()) {
+                        absentDays = absentDays.add(availableFraction);
+                        countableDays = countableDays.add(availableFraction);
+                    }
                 }
 
                 case PENDING -> {

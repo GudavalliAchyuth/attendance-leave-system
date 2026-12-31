@@ -2,6 +2,7 @@
 package com.calibo.attendance.settings.service;
 
 import com.calibo.attendance.auth.authorization.model.Permission;
+import com.calibo.attendance.attendance.service.AttendanceCalculationPolicy;
 import com.calibo.attendance.auth.authorization.service.AuthorizationService;
 import com.calibo.attendance.common.exception.*;
 import com.calibo.attendance.settings.dto.*;
@@ -109,6 +110,10 @@ public class SystemSettingsService {
             values.put(WARNING_TARGET, request.attendanceWarningTarget());
         }
 
+        if (request.attendanceCalculationPolicy() != null) {
+            values.put(ATTENDANCE_CALCULATION_POLICY, request.attendanceCalculationPolicy());
+        }
+
         values.put(
                 CORRECTION_WINDOW,
                 request.attendanceCorrectionWindowDays());
@@ -167,7 +172,8 @@ public class SystemSettingsService {
                 reader.getDefaultWorkingDays(),
                 reader.isPastDateLeaveAllowed(),
                 reader.isTrainerApprovalEnabled(),
-                reader.isNotificationsEnabled(), reader.getWarningTarget());
+                reader.isNotificationsEnabled(), reader.getWarningTarget(),
+                reader.getAttendanceCalculationPolicy());
     }
 
     private Object validateValue(String key, Object value) {
@@ -184,6 +190,8 @@ public class SystemSettingsService {
 
             case WARNING_TARGET -> validateInteger(value, 1, 99);
 
+            case ATTENDANCE_CALCULATION_POLICY -> validateCalculationPolicy(value);
+
             case CORRECTION_WINDOW ->
                     validateInteger(value, 0, 365);
 
@@ -199,6 +207,14 @@ public class SystemSettingsService {
             default -> throw new BadRequestException(
                     "Unsupported setting: " + key);
         };
+    }
+
+    private Object validateCalculationPolicy(Object value) {
+        try {
+            return AttendanceCalculationPolicy.fromValue(value).toValue();
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
+        }
     }
 
     private String validateTimezone(Object value) {

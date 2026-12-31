@@ -45,6 +45,8 @@ import settingsService
 import { getErrorMessage } from '@/api/apiClient';
 
 const SETTING_LABELS = {
+  'attendance.calculation_policy': 'Attendance Calculation Policy',
+  'attendance.warning_target_percent': 'Monthly Attendance Target',
   'application.timezone':
     'Application Timezone',
 
@@ -79,6 +81,16 @@ const DAY_NAMES = {
 
 function SettingValue({ setting }) {
   const value = setting.settingValue;
+
+  if (setting.settingKey === 'attendance.calculation_policy' && value && typeof value === 'object') {
+    const leave = { EXCLUDED: 'Excluded', COUNT_AS_ABSENT: 'Unattended', COUNT_AS_PRESENT: 'Attended' };
+    return (
+      <Typography variant="body2">
+        Late: {value.lateCreditPercent}% · Absent: {value.countAbsence ? 'Counted' : 'Excluded'}
+        {' · '}Approved leave: {leave[value.approvedLeaveTreatment] ?? 'Unknown'}
+      </Typography>
+    );
+  }
 
   if (typeof value === 'boolean') {
     return (

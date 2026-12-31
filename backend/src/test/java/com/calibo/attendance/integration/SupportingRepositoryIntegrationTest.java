@@ -293,7 +293,7 @@ class SupportingRepositoryIntegrationTest
     @Test
     void retrieveDefaultSystemSettings() {
         assertEquals(
-                8,
+                9,
                 settingRepository.findAllByOrderBySettingKeyAsc()
                         .size()
         );

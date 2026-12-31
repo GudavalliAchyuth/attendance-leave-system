@@ -197,18 +197,18 @@ export default function LearnerDashboard() {
 
   const chartData = [
     {
-      name: 'Attended',
+      name: 'Attended credit',
       value: Number(summary?.attendedDays ?? 0),
       color: COLORS.present,
     },
     {
-      name: 'Absent',
+      name: 'Uncredited countable',
       value: Number(summary?.absentEquivalentDays ?? 0),
       color: COLORS.absent,
     },
     {
-      name: 'Approved Leave',
-      value: Number(summary?.approvedLeaveDays ?? 0),
+      name: 'Excluded working time',
+      value: Math.max(0, Number(summary?.workingDays ?? 0) - Number(summary?.eligibleAttendanceDays ?? 0) - Number(summary?.pendingEquivalentDays ?? 0)),
       color: COLORS.leave,
     },
     {

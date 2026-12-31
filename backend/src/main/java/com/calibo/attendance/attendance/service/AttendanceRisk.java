@@ -16,6 +16,10 @@ public record AttendanceRisk(String level, BigDecimal rate, BigDecimal afterAbse
     }
 
     public static AttendanceRisk of(AttendanceSummaryResponse summary, int target) {
+        return of(summary, target, true);
+    }
+
+    public static AttendanceRisk of(AttendanceSummaryResponse summary, int target, boolean countAbsence) {
         if (target < 1 || target > 99) throw new IllegalArgumentException("Invalid attendance target");
         BigDecimal attended = summary.attendedDays();
         BigDecimal total = summary.eligibleAttendanceDays();
@@ -23,9 +27,10 @@ public record AttendanceRisk(String level, BigDecimal rate, BigDecimal afterAbse
         // Work from unrounded day totals. One full attendance closes 100 - target units.
         BigDecimal goal = BigDecimal.valueOf(target);
         BigDecimal gap = total.multiply(goal).subtract(attended.multiply(BigDecimal.valueOf(100)));
-        if (gap.add(goal).signum() <= 0) return null;
+        BigDecimal absence = countAbsence ? BigDecimal.ONE : BigDecimal.ZERO;
+        if (gap.add(goal.multiply(absence)).signum() <= 0) return null;
         BigDecimal next = attended.multiply(BigDecimal.valueOf(100))
-                .divide(total.add(BigDecimal.ONE), 2, RoundingMode.HALF_UP);
+                .divide(total.add(absence), 2, RoundingMode.HALF_UP);
         return new AttendanceRisk(gap.signum() > 0 ? "LOW" : "AT_RISK",
                 summary.attendancePercentage(), next,
                 gap.max(BigDecimal.ZERO).divide(BigDecimal.valueOf(100 - target), 0,

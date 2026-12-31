@@ -189,19 +189,19 @@ function buildDailyChart(report) {
 function buildSummaryChart(summary) {
   return [
     {
-      name: 'Attended',
+      name: 'Attended credit',
       value: Number(summary?.attendedDays ?? 0),
       color: ATTENDANCE_CHART_COLORS.present,
     },
     {
-      name: 'Absent',
+      name: 'Uncredited countable',
       value: Number(
         summary?.absentEquivalentDays ?? 0
       ),
       color: ATTENDANCE_CHART_COLORS.absent,
     },
     {
-      name: 'Approved Leave',
+      name: 'Excluded working time',
       value: Number(
         summary?.approvedLeaveDays ?? 0
       ),

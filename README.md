@@ -67,3 +67,7 @@ Issues and pull requests are welcome for bug fixes, documentation, and improveme
 - Follow the setup and verification instructions in `docs/`, and describe the changes and tests in your pull request.
 
 Use test data. Do not include credentials or personal information in issues, screenshots, logs, or commits.
+
+## Attendance calculation policy
+
+See [configurable attendance calculation (BRD §5.6)](docs/ATTENDANCE_CALCULATION_POLICY.md) for the Admin workflow, default formula, migration, API and verification steps.
