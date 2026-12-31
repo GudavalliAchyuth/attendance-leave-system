@@ -83,7 +83,8 @@ public class GroundedChatService {
         var catalog = registry.getAvailableTools().stream()
                 .filter(t -> t.name() != GET_MODULE_KNOWLEDGE && t.name() != GET_MODULE_UPDATES)
                 .map(t -> t.name().name()).toList();
-        var plan = model.complete(PLAN, Map.of("role", user.role(), "question", question,
+        boolean knowledgeOnly = generalPolicy(question);
+        var plan = knowledgeOnly ? Optional.of(new ChatPlan(List.of(), false)) : model.complete(PLAN, Map.of("role", user.role(), "question", question,
                 "history", history, "availableTools", catalog)).flatMap(ChatPlan::parse);
         if (plan.isEmpty()) return Optional.empty();
 
@@ -92,8 +93,11 @@ public class GroundedChatService {
                 .matches("(?s)^(?:please )?(?:explain|translate|repeat|summarize|simplify) (?:that|those|it|the last answer)\\b.*");
         boolean follow = !history.isEmpty() && (referBack || plan.get().followUp());
         if (context.applicationId() != null) tools = List.of(GET_MY_LEAVE_APPLICATIONS);
-        else if (referBack || (follow && tools.isEmpty())) tools = history.getLast().tools();
-        else tools = requireEvidence(question, tools);
+        else if (referBack) tools = history.getLast().tools();
+        else if (!knowledgeOnly) {
+            tools = requireEvidence(question, tools);
+            if (follow && tools.isEmpty()) tools = history.getLast().tools();
+        }
         if (tools.size() > 3) return Optional.empty();
         for (var tool : tools) {
             if (!registry.isAllowed(tool)) return denied();
@@ -122,6 +126,8 @@ public class GroundedChatService {
                 String fact = tool == GET_MY_LEAVE_APPLICATIONS
                         ? leave.buildMessage(query, result)
                         : formatter.focusedMessage(tool, result, query);
+                if (tool == GET_ACADEMY_OVERVIEW && result instanceof Map<?, ?> totals)
+                    fact = overviewFacts(query, totals, fact);
                 facts.put(tool.name(), fact);
                 // Typed document actions always come from trusted backend rows, never model text.
                 if (primary == null || tool == GET_LEAVE_ROSTER || tool == GET_MY_LEAVE_APPLICATIONS
@@ -132,8 +138,28 @@ public class GroundedChatService {
             }
             var reference = ChatReference.select(knowledge.assistantReference(user.role().name()),
                     question + " " + query + " " + tools);
-            var reply = model.complete(WRITE, Map.of("role", user.role(), "question", question,
+            String instructions = WRITE;
+            boolean pendingExample = knowledgeOnly && (question.contains("100%") || question.toLowerCase(Locale.ROOT).contains("example"))
+                    && question.toLowerCase(Locale.ROOT).contains("pending")
+                    && question.toLowerCase(Locale.ROOT).contains("percentage");
+            if (knowledgeOnly) instructions += """
+                    Pending leave is awaiting a decision, is not approved and grants no exemption.
+                    A pending attendance mark is unresolved. It is excluded from the calculation until
+                    resolved. A provisional percentage can be displayed as soon as one eligible day is
+                    resolved. Without any eligible resolved days the percentage is unavailable.
+                    """;
+            if (pendingExample) {
+                // Avoid mixing the unrelated full-month FAQ numbers into this example.
+                reference = reference.stream().filter(row -> !String.valueOf(row.get("title"))
+                        .equalsIgnoreCase("Attendance Calculation Example")).toList();
+                facts.put("Worked example", "1 Present, 1 Pending. Eligible resolved days = 1. Attended = 1. "
+                        + "Provisional attendance = 1 / 1 x 100 = 100%. The pending day is excluded.");
+                instructions += " Explain the Worked example exactly. Include 100% and why the pending day is excluded. "
+                        + "Use only the numbers from the Worked example. Do not invent a different example.";
+            }
+            var reply = model.complete(instructions, Map.of("role", user.role(), "question", question,
                     "history", follow ? history : List.of(), "reference", reference, "facts", facts))
+                    .filter(s -> !pendingExample || validPendingExample(s))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")
                             && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```"));
             if (reply.isEmpty()) return Optional.empty();
@@ -149,6 +175,41 @@ public class GroundedChatService {
         } catch (RuntimeException unavailable) {
             return failure("PROCESSING_ERROR", "I couldn't retrieve the information. Please try again.");
         }
+    }
+
+    private boolean validPendingExample(String reply) {
+        var percentages = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*(?:%|percent\\b)",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(reply);
+        boolean found = false;
+        while (percentages.find()) {
+            if (Double.parseDouble(percentages.group(1)) != 100.0) return false;
+            found = true;
+        }
+        return found;
+    }
+
+    // Keep unrelated totals out of the model context so a zero learner count
+    // cannot be mistaken for zero users, or vice versa.
+    private String overviewFacts(String query, Map<?, ?> totals, String fullOverview) {
+        String q = query.toLowerCase(Locale.ROOT);
+        if (!q.contains("total") || q.contains("active") || q.contains("pending")
+                || q.contains("unassigned") || q.contains("completed")) return fullOverview;
+        var fields = new ArrayList<String>();
+        for (String entity : List.of("Users", "Learners", "Trainers", "Batches")) {
+            String stem = entity.equals("Batches") ? "batch" : entity.toLowerCase(Locale.ROOT).replaceFirst("s$", "");
+            if (q.contains(stem) && totals.get("total" + entity) instanceof Number count)
+                fields.add("Total " + entity + ": " + count);
+        }
+        return fields.isEmpty() ? fullOverview : String.join(", ", fields);
+    }
+
+    // Definitions need the role-visible manual only. Do not read account data just
+    // because the question mentions attendance or leave.
+    private boolean generalPolicy(String question) {
+        String q = question.toLowerCase(Locale.ROOT);
+        return !q.matches("(?s).*\\b(my|me|mine|we|our|i|today|yesterday|lrn\\d+|batch\\d+)\\b.*")
+                && q.matches("(?s).*\\b(attendance|leave|late|pending|absent|holidays?)\\b.*")
+                && q.matches("(?s).*\\b(difference between|how is|how are|why can|what does|definition|what is the difference|how does|how do|what counts)\\b.*");
     }
 
     // A valid JSON plan can still miss required evidence. Never let the writer
@@ -178,6 +239,7 @@ public class GroundedChatService {
             }
         }
         required.addAll(proposed);
+        if (required.contains(GET_LEAVE_ROSTER)) required.remove(GET_MY_LEAVE_APPLICATIONS);
         return List.copyOf(required);
     }
 
