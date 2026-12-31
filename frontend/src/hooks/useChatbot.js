@@ -387,6 +387,7 @@ export default function useChatbot({
               result?.status ||
               CHATBOT_STATUS.PROCESSING_ERROR,
 
+            answerSource: result?.answerSource,
             tool: result?.tool ?? null,
 
             data: result?.data ?? null,

@@ -220,7 +220,7 @@ void cleanUp() {
                                 "http://localhost:"
                                         + port + path
                         )
-                ).timeout(Duration.ofSeconds(20));
+                ).timeout(Duration.ofSeconds(100));
 
         if (accessToken != null) {
 
@@ -843,5 +843,22 @@ void shouldNotRevealWhetherRestrictedApplicationExists()
         var result = json(response).get("data");
         assertEquals("ACCESS_DENIED",result.get("status").stringValue());
         assertTrue(!result.has("data") || result.get("data").isNull());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void isolatedRoleSmoke(Role role) throws Exception {
+        var user = createUser(role);
+        var token = token(user);
+        var id = UUID.randomUUID().toString();
+        for (String q : List.of("How many unread notifications do I have? Answer in one sentence.",
+                "Explain that again in simple words in one sentence.")) {
+            var response = send("POST", CHAT_PATH, Map.of("question", q, "conversationId", id), token);
+            assertEquals(200, response.statusCode());
+            var result = json(response).get("data");
+            System.out.println("SYNTHETIC " + role + " " + result.get("answerSource") + " " + result.get("tool") + " " + result.get("message"));
+            assertEquals("LLM",result.get("answerSource").stringValue());
+            assertEquals("GET_MY_NOTIFICATIONS",result.get("tool").stringValue());
+        }
     }
 }

@@ -66,11 +66,11 @@ class GroundedChatServiceTest {
         var order = inOrder(model, executor);
         order.verify(model).complete(anyString(), argThat(m -> m != null && m.containsKey("availableTools")));
         order.verify(executor).execute(tool, Map.of());
-        order.verify(model).complete(anyString(), argThat(m -> m != null && m.get("facts").toString().contains("one")
+        order.verify(model).complete(anyString(), argThat(m -> m != null && String.valueOf(m.get("facts")).contains("one")
                 && m.get("reference").toString().contains("Role guide")));
         order.verify(model).complete(anyString(), argThat(m -> m != null && m.get("history").toString().contains("current situation")));
         order.verify(executor).execute(tool, Map.of());
-        order.verify(model).complete(anyString(), argThat(m -> m != null && m.get("facts").toString().contains("two")));
+        order.verify(model).complete(anyString(), argThat(m -> m != null && String.valueOf(m.get("facts")).contains("two")));
     }
 
     @ParameterizedTest
