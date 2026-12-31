@@ -68,7 +68,7 @@ export const chatbotService = {
       '/chatbot/chat',
       payload,
       {
-        timeout: 55000,
+        timeout: 100000,
         signal,
       }
     );
