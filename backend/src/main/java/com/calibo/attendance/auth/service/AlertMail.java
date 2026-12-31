@@ -18,6 +18,16 @@ public class AlertMail {
     private final OtpMailer mail;
     private final String origin;
     private final boolean enabled;
+    @Value("${DAILY_ATTENDANCE_EMAILS_ENABLED:true}")
+    private boolean dailyEnabled;
+
+    public boolean dailyEnabled() {
+        return dailyEnabled && ready();
+    }
+
+    public void daily(long user, LocalDate day, String message) {
+        if (dailyEnabled()) queue(user, day, "DAILY", "daily:" + day, message);
+    }
 
     public AlertMail(JdbcTemplate db, SystemSettingsReader settings, OtpMailer mail,
             @Value("${PASSWORD_RESET_ORIGIN:}") String origin,
@@ -96,7 +106,7 @@ public class AlertMail {
         String state = "SKIPPED";
         try {
             boolean decision = a.kind.equals("APPROVED") || a.kind.equals("REJECTED");
-            if (a.fresh && EmailOtp.usable(a.email) && settings.isNotificationsEnabled()
+            if ((!a.kind.equals("DAILY") || dailyEnabled()) && a.fresh && EmailOtp.usable(a.email) && settings.isNotificationsEnabled()
                     && (decision || a.day.equals(settings.today()))) {
                 send(a);
                 state = "ACCEPTED";
@@ -126,18 +136,19 @@ public class AlertMail {
             case "APPROVED" -> "Leave approved";
             case "REJECTED" -> "Leave rejected";
             case "TRAINER" -> "Attendance still pending";
+            case "DAILY" -> "Daily attendance summary";
             case "LOW" -> "Attendance below target";
             case "AT_RISK" -> "Attendance early warning";
             default -> throw new IllegalArgumentException();
         };
         String button = switch (a.kind) {
             case "TRAINER" -> "Mark attendance";
-            case "LOW", "AT_RISK" -> "View my attendance";
+            case "LOW", "AT_RISK", "DAILY" -> "View my attendance";
             default -> "View my leave requests";
         };
         String url = origin + switch (a.kind) {
             case "TRAINER" -> "/trainer/attendance";
-            case "LOW", "AT_RISK" -> "/learner/attendance";
+            case "LOW", "AT_RISK", "DAILY" -> "/learner/attendance";
             default -> "/learner/leaves";
         };
         String greeting = "Hello " + a.name + (a.code == null ? "" : " (" + a.code + ")") + ",";
@@ -149,7 +160,7 @@ public class AlertMail {
                 <h1 style="font-size:24px">%s</h1><p>%s</p><p>%s</p>
                 <a style="display:inline-block;background:#08786e;padding:12px 20px;border-radius:6px;color:white;text-decoration:none" href="%s">%s</a>
                 <p style="font-size:13px;color:#526078">Sign in to check your latest records.</p></div></body></html>
-                """.formatted(title, HtmlUtils.htmlEscape(greeting), HtmlUtils.htmlEscape(a.message),
+                """.formatted(title, HtmlUtils.htmlEscape(greeting), HtmlUtils.htmlEscape(a.message).replace("\n", "<br>"),
                         HtmlUtils.htmlEscape(url), button);
         mail.sendMessage(a.email, "Calibo | " + title, text, html);
     }

@@ -82,6 +82,7 @@ public class AttendanceSummaryService {
 
     private static class SummaryData {
         private final Map<CalendarKey, Boolean> holidays;
+        private final Map<Long, AttendanceCalculationService.DayAttendance> lastDay = new HashMap<>();
         private final java.util.Set<Long> pendingBatches = new java.util.HashSet<>();
 
         SummaryData() { this(new HashMap<>()); }
@@ -332,6 +333,8 @@ public class AttendanceSummaryService {
 
             var day = resolveDay(date, attendance, leaves);
             data.workingDays.add(day);
+            // Only reached after assignment, schedule and holiday checks.
+            if (date.equals(toDate)) data.lastDay.put(batch.getId(), day);
             if (date.equals(toDate) && day.status() == AttendanceStatus.PENDING
                     && leaves.stream().noneMatch(l -> l.isPending() && l.coversDate(toDate))) {
                 data.pendingBatches.add(batch.getId());
@@ -496,7 +499,8 @@ public class AttendanceSummaryService {
                 ? first : second;
     }
 
-    record Snapshot(AttendanceSummaryResponse summary, java.util.Set<Long> pendingBatches) {}
+    record Snapshot(AttendanceSummaryResponse summary, java.util.Set<Long> pendingBatches,
+                    Map<Long, AttendanceCalculationService.DayAttendance> today) {}
 
     // Internal only. The caller scopes the IDs before loading a month in bulk.
     Map<Long, Snapshot> monthSnapshots(jakarta.persistence.EntityManager em,
@@ -535,7 +539,7 @@ public class AttendanceSummaryService {
                         totals.computeIfAbsent(id, k -> new SummaryData(holidays)));
             }
             totals.forEach((id, data) -> result.put(id,
-                    new Snapshot(buildResponse(start, today, data), data.pendingBatches)));
+                    new Snapshot(buildResponse(start, today, data), data.pendingBatches, Map.copyOf(data.lastDay))));
         }
         return result;
     }
