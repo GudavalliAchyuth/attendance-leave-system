@@ -60,6 +60,7 @@ jobs:
            try {
             for(let i=0;i<60;i++){try{if((await fetch('http://localhost:5173')).ok)break;}catch{} await new Promise(r=>setTimeout(r,500));}
             browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+            const failures=[];
             for(const [role,user,qs] of [
              ['ADMIN',admin,[['How many batches were there in total?','GET_ACADEMY_OVERVIEW'],['How many learners were there?','GET_ACADEMY_OVERVIEW'],['Did the new batches get updated?','GET_ACADEMY_RECENT_CHANGES']]],
              ['TRAINER',trainer,[['Show my assigned learners','GET_ASSIGNED_LEARNERS'],['Was my leave approved?','ACCESS_DENIED']]],
@@ -75,29 +76,38 @@ jobs:
                if(u.origin!=='http://localhost:5173')return route.abort();
                return route.continue();
              });
+             try {
              await page.goto('http://localhost:5173');
              await page.locator('input[autocomplete=username]:visible').fill(user);
              await page.locator('input[autocomplete=current-password]').fill('IntegrationTest@2026');
              await page.locator('button[type=submit]:visible').first().click();
              await page.locator('[aria-label="Open Attendance Assistant"],[aria-label="Open academy assistant"]').first().click();
+             await page.waitForTimeout(500);
              const box=page.locator('[placeholder="Ask me a question..."]:visible').first();
              for (const [question,expected] of qs) {
-               await box.fill(question);
+               await box.click(); await box.fill(question);
                const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/chatbot/chat')&&r.request().method()==='POST');
                await box.press('Enter');
                const res=await response;
                assert.equal(res.status(),200);
                const result=(await res.json()).data;
-               console.log('ROLE44 UI',role,question,result.status,result.tool,result.message.slice(0,150));
-               assert.ok(result.status===expected||result.tool===expected);
+               console.log('ROLE44 UI',role,question,result.status,result.tool,result.message.slice(0,200));
+               if(result.status!==expected&&result.tool!==expected)failures.push(role+" answer: "+question);
                const phrase=result.message.split('\n')[0].replace(/[*#_]/g,'').trim().slice(0,16);
-               await page.getByText(phrase,{exact:false}).last().waitFor({state:'visible'});
+               const visible=await page.waitForFunction(p=>document.body.innerText.replace(/[*#_]/g,'').includes(p),phrase,{timeout:3500}).then(()=>true,()=>false);
+               if(!visible)failures.push(role+" missing text "+phrase);
                await box.waitFor();
-               await page.waitForFunction(()=>document.activeElement?.placeholder==='Ask me a question...',undefined,{timeout:4000});
+               await page.waitForFunction(()=>document.activeElement?.placeholder==='Ask me a question...',undefined,{timeout:1600}).catch(()=>{});
+               console.log('ROLE44 active',role,await page.evaluate(()=>[document.activeElement.tagName,document.activeElement.getAttribute('aria-label'),document.activeElement.placeholder]));
+               await page.keyboard.type('Next');
+               if(await box.inputValue()!=='Next') failures.push(role+" focus after "+question);
+               await box.fill('');
              }
              console.log('ROLE44 BROWSER PASSED',role);
+             } catch(err) {console.log('ROLE44 failure',role,err.message.slice(0,740),await page.locator('body').innerText().then(s=>s.slice(-440))); failures.push(role);}
              await ctx.close();
             }
+           assert.deepEqual(failures,[]);
            }finally{if(browser)await browser.close();dev.kill();}
           })().catch(e=>{console.error(e);process.exitCode=1;});
           JS
@@ -110,7 +120,8 @@ jobs:
           p.write_text(s.replace(marker,marker+'''
                   var ui=new ProcessBuilder("node",System.getenv("RUNNER_TEMP")+"/browser/roles.cjs",
                           Integer.toString(port),admin.getUsername(),trainer.getUsername(),learner.getUsername())
-                          .inheritIO().start();
+                          .redirectErrorStream(true).start();
+            ui.getInputStream().transferTo(System.out);
                   assertTrue(ui.waitFor(150,java.util.concurrent.TimeUnit.SECONDS));
                   assertEquals(0,ui.exitValue());'''))
           PY
