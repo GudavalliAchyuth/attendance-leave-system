@@ -135,7 +135,7 @@ public class GroundedChatService {
                     for (Object item : rows) {
                         if (item instanceof Map<?, ?> row) {
                             String attachment = Boolean.TRUE.equals(row.get("document")) ? "File attached"
-                                    : Boolean.FALSE.equals(row.get("document")) ? "No file attached" : "Attachment unknown";
+                                    : Boolean.FALSE.equals(row.get("document")) ? "No file attached. Attachment count = 0." : "Attachment unknown";
                             files.add((user.role() == Role.LEARNER ? "Your leave" : "Leave for " + row.get("code"))
                                     + " on " + row.get("from") + " (" + row.get("status") + "): " + attachment);
                         }
@@ -183,8 +183,18 @@ public class GroundedChatService {
                 reference = List.of();
             }
             String task = referBack ? query + "\nRestate the current result. " + question : question;
-            var reply = model.complete(instructions, Map.of("role", user.role(), "question", task,
-                    "history", follow && !referBack ? history : List.of(), "reference", reference, "facts", facts))
+            var input = new LinkedHashMap<String, Object>();
+            input.put("role", user.role());
+            input.put("history", follow && !referBack ? history : List.of());
+            input.put("reference", reference);
+            input.put("question", task);
+            input.put("facts", facts);
+            if (directRead) instructions += """
+                    Facts appear at the end. Treat zero as a real count. If there is no file attached,
+                    say "No file is attached." If all counts are zero, name each category with its zero.
+                    """;
+            var reply = model.complete(instructions, input)
+                    .filter(s -> ChatEvidence.agrees(s, facts))
                     .filter(s -> !pendingExample || validPendingExample(s))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")
                             && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```"));

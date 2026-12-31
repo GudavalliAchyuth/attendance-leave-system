@@ -264,4 +264,15 @@ class GroundedChatServiceTest {
                     && !facts.contains("Private details") && !facts.contains("GET_LEAVE_ROSTER");
         }));
     }
+
+    @Test void contradictoryAttachmentAndEmptyAcademyClaimsFailValidation() {
+        var missing = Map.of("leave roster", "No file attached. Attachment count = 0.");
+        assertFalse(ChatEvidence.agrees("Yes, your leave request has an attached file.", missing));
+        assertTrue(ChatEvidence.agrees("There is no file attached.", missing));
+        assertFalse(ChatEvidence.agrees("No file attached.", Map.of("leave roster", "File attached")));
+        var zero = Map.of("academy overview", "Total Learners: 0, Total Trainers: 0");
+        assertFalse(ChatEvidence.agrees("No data available.", zero));
+        assertFalse(ChatEvidence.agrees("There are 10 learners.", zero));
+        assertTrue(ChatEvidence.agrees("There are zero trainers and learners.", zero));
+    }
 }
