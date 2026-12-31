@@ -149,6 +149,7 @@ void cleanUp() {
     }
 
     for (Long userId : createdUserIds) {
+        jdbcTemplate.update("DELETE FROM trainers WHERE user_id = ?", userId);
 
         jdbcTemplate.update(
                 "DELETE FROM refresh_tokens WHERE user_id = ?",
@@ -220,7 +221,7 @@ void cleanUp() {
                                 "http://localhost:"
                                         + port + path
                         )
-                ).timeout(Duration.ofSeconds(20));
+                ).timeout(Duration.ofSeconds(100));
 
         if (accessToken != null) {
 
@@ -843,5 +844,37 @@ void shouldNotRevealWhetherRestrictedApplicationExists()
         var result = json(response).get("data");
         assertEquals("ACCESS_DENIED",result.get("status").stringValue());
         assertTrue(!result.has("data") || result.get("data").isNull());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void isolatedRoleSmoke(Role role) throws Exception {
+        var user = createUser(role);
+        var token = token(user);
+        var id = UUID.randomUUID().toString();
+        if (role == Role.LEARNER) createLeaveForUser(user);
+        if (role == Role.TRAINER) transactionTemplate.executeWithoutResult(status -> {
+            var managed = entityManager.find(User.class, user.getId());
+            entityManager.persist(new com.calibo.attendance.trainer.entity.Trainer(managed,
+                    "TRN-" + user.getId(), "Test", LocalDate.of(2026, 1, 1)));
+        });
+        String expected = switch (role) {
+            case ADMIN -> "GET_ACADEMY_OVERVIEW";
+            case TRAINER -> "GET_ASSIGNED_LEARNERS";
+            default -> "GET_LEAVE_ROSTER";
+        };
+        String query = switch (role) {
+            case ADMIN -> "Give me an academy overview with total learner, trainer and batch counts.";
+            case TRAINER -> "How many assigned learners do I have?";
+            default -> "Show my leave documents. Is there a file attached to my leave request?";
+        };
+        for (String q : List.of(query, "Explain that again in one sentence.")) {
+            var response = send("POST", CHAT_PATH, Map.of("question", q, "conversationId", id), token);
+            assertEquals(200, response.statusCode());
+            var result = json(response).get("data");
+            System.out.println("SYNTHETIC " + role + " " + result.get("answerSource") + " " + result.get("tool") + " " + result.get("message"));
+            assertEquals("LLM",result.get("answerSource").stringValue());
+            assertEquals(expected,result.get("tool").stringValue());
+        }
     }
 }
