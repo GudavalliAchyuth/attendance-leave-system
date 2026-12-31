@@ -240,8 +240,10 @@ class GroundedChatServiceTest {
     @Test void rejectsPercentageInconsistentWithWorkedExample() {
         login(Role.LEARNER);
         when(model.complete(anyString(), anyMap())).thenReturn(
-                Optional.of("20 of 25 counted, so 80%."), Optional.of("One present and one pending gives 100%."));
+                Optional.of("20 of 25 counted, so 80%."), Optional.of("All three days count, giving 100%."),
+                Optional.of("One present and one pending gives 100%."));
         String question = "Why can attendance percentage be 100% with pending days? Explain with an example.";
+        assertTrue(ask(question).isEmpty());
         assertTrue(ask(question).isEmpty());
         assertEquals("LLM", ask(question).orElseThrow().answerSource());
         verifyNoInteractions(executor);
