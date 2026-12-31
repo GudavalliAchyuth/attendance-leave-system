@@ -318,6 +318,7 @@ class GroundedChatServiceTest {
         var finalTurn = ask("Explain that again in one sentence.").orElseThrow();
         assertEquals("LLM", finalTurn.answerSource());
         assertTrue(finalTurn.message().contains("100%"));
+        verify(model, times(2)).complete(contains("supplied example in one sentence"), anyMap());
         verify(executor, times(2)).execute(GET_MY_NOTIFICATIONS, Map.of());
         verifyNoMoreInteractions(executor);
         verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
