@@ -250,4 +250,74 @@ class ChatbotLlmServiceTest {
         assertTrue(service.complete("Answer", java.util.Map.of(), "right"::equals).isEmpty());
         verify(client, times(3)).sendAsync(any(), any());
     }
+
+    private void enableGroq() {
+        freeRouter();
+        ReflectionTestUtils.setField(service, "groqKey", "secondary-test-key");
+        ReflectionTestUtils.setField(service, "groqEnabled", true);
+    }
+
+    @Test void groqRecoversPlanAndAnswerWithSeparateKeysAndCompatibleSchema() throws Exception {
+        enableGroq();
+        var limited = cloud(429, "");
+        var valid = cloud(200, "accepted");
+        var rejected = cloud(200, "unsupported");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(limited).thenReturn(valid).thenReturn(rejected).thenReturn(valid);
+        assertEquals("accepted", service.complete("Plan", java.util.Map.of("availableTools",
+                java.util.List.of("OVERVIEW")), "accepted"::equals).orElseThrow());
+        assertEquals("accepted", service.complete("Answer", java.util.Map.of(), "accepted"::equals).orElseThrow());
+        var requests = org.mockito.ArgumentCaptor.forClass(HttpRequest.class);
+        verify(client, times(4)).sendAsync(requests.capture(), any());
+        int i = 0;
+        for (var request : requests.getAllValues()) {
+            boolean groq = i % 2 == 1;
+            assertEquals(groq ? "https://api.groq.com/openai/v1/chat/completions"
+                    : "https://openrouter.ai/api/v1/chat/completions", request.uri().toString());
+            assertEquals(java.util.List.of(groq ? "Bearer secondary-test-key" : "Bearer test-key"),
+                    request.headers().allValues("Authorization"));
+            var subscriber = HttpResponse.BodySubscribers.ofString(java.nio.charset.StandardCharsets.UTF_8);
+            request.bodyPublisher().orElseThrow().subscribe(new java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer>() {
+                public void onSubscribe(java.util.concurrent.Flow.Subscription s) { subscriber.onSubscribe(s); }
+                public void onNext(java.nio.ByteBuffer b) { subscriber.onNext(java.util.List.of(b)); }
+                public void onError(Throwable t) { subscriber.onError(t); }
+                public void onComplete() { subscriber.onComplete(); }
+            });
+            String json = subscriber.getBody().toCompletableFuture().get(2, java.util.concurrent.TimeUnit.SECONDS);
+            var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+            assertFalse(json.contains("test-key"));
+            assertEquals(!groq, body.has("models"));
+            assertEquals(i < 2, body.has("response_format"));
+            if (groq) {
+                assertEquals("openai/gpt-oss-20b", body.path("model").asText());
+                assertFalse(body.has("max_tokens"));
+                assertEquals(950, body.path("max_completion_tokens").asInt());
+                assertFalse(body.path("include_reasoning").asBoolean(true));
+            }
+            i++;
+        }
+    }
+
+    @Test void groqNeverReceivesSuccessfulPrimaryOrUnapprovedContext() {
+        enableGroq();
+        var ok = cloud(200, "ok");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(ok);
+        assertEquals("ok", service.complete("Answer", java.util.Map.of()).orElseThrow());
+        ReflectionTestUtils.setField(service, "allowContextCloud", false);
+        assertTrue(service.complete("Answer", java.util.Map.of()).isEmpty());
+        verify(client).sendAsync(argThat(r -> r.uri().getHost().equals("openrouter.ai")), any());
+        verifyNoMoreInteractions(client);
+    }
+
+    @Test void groqRespectsValidationAndStopsAfterBothProvidersFail() {
+        enableGroq();
+        var limited = cloud(429, "");
+        var wrong = cloud(200, "incorrect");
+        when(client.sendAsync(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(limited).thenReturn(wrong).thenReturn(limited);
+        assertTrue(service.complete("Answer", java.util.Map.of(), "verified"::equals).isEmpty());
+        assertTrue(service.complete("Answer", java.util.Map.of()).isEmpty());
+        verify(client, times(4)).sendAsync(any(), any());
+    }
 }
