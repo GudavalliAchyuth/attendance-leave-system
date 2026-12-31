@@ -7,6 +7,12 @@ import java.util.regex.Pattern;
 final class ChatEvidence {
     private static final Pattern COUNTS = Pattern.compile("Total (Users|Learners|Trainers|Batches): (\\d+)");
 
+    static boolean validStatusExplanation(String answer) {
+        String s = answer.toLowerCase(Locale.ROOT);
+        return !s.contains("half-day") && !s.contains("half day") && !s.contains("prevents the calculation")
+                && !s.contains("until all") && !s.contains("has been approved") && !s.contains("already approved");
+    }
+
     static boolean agrees(String answer, Map<String, String> facts) {
         String text = answer.toLowerCase(Locale.ROOT);
         String roster = facts.getOrDefault("leave roster", "");

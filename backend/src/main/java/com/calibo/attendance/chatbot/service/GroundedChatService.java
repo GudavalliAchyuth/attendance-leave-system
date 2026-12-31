@@ -150,8 +150,8 @@ public class GroundedChatService {
                     data = result;
                 }
             }
-            var reference = ChatReference.select(knowledge.assistantReference(user.role().name()),
-                    question + " " + query + " " + tools);
+            var visible = knowledge.assistantReference(user.role().name());
+            var reference = ChatReference.select(visible, question + " " + query + " " + tools);
             String instructions = WRITE;
             boolean pendingExample = knowledgeOnly && (question.contains("100%") || question.toLowerCase(Locale.ROOT).contains("example"))
                     && question.toLowerCase(Locale.ROOT).contains("pending")
@@ -162,6 +162,20 @@ public class GroundedChatService {
                     resolved. A provisional percentage can be displayed as soon as one eligible day is
                     resolved. Without any eligible resolved days the percentage is unavailable.
                     """;
+            boolean comparePending = knowledgeOnly && question.toLowerCase(Locale.ROOT).contains("pending")
+                    && question.toLowerCase(Locale.ROOT).contains("leave")
+                    && question.toLowerCase(Locale.ROOT).contains("attendance")
+                    && !question.toLowerCase(Locale.ROOT).contains("half");
+            if (comparePending) {
+                reference = visible.stream().filter(row -> Set.of("Leave Application Statuses", "Attendance Statuses")
+                        .contains(String.valueOf(row.get("title")))).toList();
+                instructions = """
+                        Explain the two statuses in two short sentences using only the supplied definitions.
+                        Pending leave means a leave request awaits approval and grants no attendance exemption.
+                        Pending attendance means that day's attendance is unresolved.
+                        Do not discuss leave duration, employment, percentages or calculations.
+                        """;
+            }
             if (pendingExample) {
                 // Avoid mixing the unrelated full-month FAQ numbers into this example.
                 reference = reference.stream().filter(row -> !String.valueOf(row.get("title"))
@@ -195,6 +209,7 @@ public class GroundedChatService {
                     """;
             var reply = model.complete(instructions, input)
                     .filter(s -> ChatEvidence.agrees(s, facts))
+                    .filter(s -> !comparePending || ChatEvidence.validStatusExplanation(s))
                     .filter(s -> !pendingExample || validPendingExample(s))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")
                             && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```"));
