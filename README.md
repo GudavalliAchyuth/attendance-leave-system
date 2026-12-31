@@ -1,8 +1,39 @@
 # Calibo AI Academy | Attendance and Leave Tracking System
 
-Administrators organise batches and assign trainers and learners. Trainers mark attendance for the learners on their roster. Learners review their attendance and submit leave requests. The application also provides notifications, reports and a role-aware assistant.
+[![Calibo CI](https://github.com/GudavalliAchyuth/attendance-leave-system/actions/workflows/calibo-ci.yml/badge.svg?branch=main)](https://github.com/GudavalliAchyuth/attendance-leave-system/actions/workflows/calibo-ci.yml)
 
-**Local demo** · [Open the dashboard](http://localhost:8088) · [Setup and troubleshooting](docs/LOCAL_SETUP.md) · [Verification record](docs/VERIFICATION.md)
+**[Open the live application](https://calibo-attendance-system.onrender.com)** · [Local setup](docs/LOCAL_SETUP.md) · [REST API](docs/API.md) · [128 endpoints](docs/Endpoints.csv) · [Test results](docs/VERIFICATION.md)
+
+Track attendance from the daily batch roster through leave approval and monthly reporting. Each role sees the records it can act on. The live application requires an authorised account. For a private demonstration, use the local setup below with sample data.
+
+## Three-role walkthrough
+
+| Role | What to demonstrate |
+| --- | --- |
+| Admin | Create a batch, choose its working days and assign a trainer and learners. Review the attendance policy in Settings. |
+| Trainer | Open an assigned roster, mark attendance for a working day and demonstrate a correction within the allowed window. |
+| Learner | Review personal attendance, apply for leave and check the request history and notifications. |
+
+Return to the authorised reviewer to decide the request. Compare the learner and batch reports, then export the daily or monthly results to CSV or Excel.
+
+## How the attendance percentage works
+
+Open **Admin → Settings → Attendance Calculation**. The academy example has 16 Present, 2 Late, 2 Absent and 2 Approved Leave days. Excluding approved leave leaves 20 countable days.
+
+| Late credit | Attended days | Attendance |
+| --- | --- | --- |
+| 100% (academy default) | 16 + 2 = 18 | **90%** |
+| 50% (example) | 16 + 1 = 17 | **85%** |
+
+![Admin calculation settings showing the academy defaults and 90% preview](docs/images/defaults.png)
+
+[View the 50% credit preview](docs/images/half.png) · [Calculation rules and half-day examples](docs/ATTENDANCE_CALCULATION_POLICY.md)
+
+Both screenshots use local sample data. For a live demo, change the preview and restore the original values without saving. Saving recalculates current and historical reports, alerts and exports for every batch. Recorded marks and leave decisions stay unchanged. The warning threshold controls alerts separately.
+
+## Attendance Assistant
+
+The assistant can answer policy questions and look up records within the signed-in user's permissions. For example, a learner can ask “What is my attendance this month?” The server checks access and retrieves the facts. The model cannot edit records or run SQL. Rules provide a fallback when the model is unavailable. See [provider setup and data handling](backend/CHATBOT_LLM.md) before enabling a cloud model.
 
 ## Run locally with Docker Desktop
 
@@ -36,13 +67,6 @@ flowchart TD
 
 The local stack publishes only `127.0.0.1:8088`. It runs with the development profile and HTTP cookies. Public deployment requires separate production configuration.
 
-## Suggested demo
-
-1. Create a trainer and a few learners using test accounts. For larger groups, use the account import template and check the preview.
-2. Create an active batch with a date range and working days. In Assignment Management, assign the learners to the batch and the trainer to one or more batches.
-3. Choose a roster date inside the assignment window. Check the roster as an administrator, then sign in as the trainer and review attendance.
-4. Sign in as a learner to review attendance and submit a leave request. Check the request in the authorised reviewer's account.
-
 The bulk tools cover learner creation, trainer creation, batch creation and assignments. Batch imports and multi-assignment requests accept up to 50 rows or selections. The preview highlights conflicts before confirmation.
 
 ## Repository guide
@@ -68,6 +92,6 @@ Issues and pull requests are welcome for bug fixes, documentation, and improveme
 
 Use test data. Do not include credentials or personal information in issues, screenshots, logs, or commits.
 
-## Attendance calculation policy
+## Project author
 
-See [configurable attendance calculation (BRD §5.6)](docs/ATTENDANCE_CALCULATION_POLICY.md) for the Admin workflow, default formula, migration, API and verification steps.
+[Gudavalli Achyuth](https://github.com/GudavalliAchyuth) · Calibo AI Academy

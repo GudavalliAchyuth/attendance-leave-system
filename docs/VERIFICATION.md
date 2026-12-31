@@ -2,6 +2,20 @@
 
 [README](../README.md) · [Local setup](LOCAL_SETUP.md)
 
+## 1 January 2027 · Attendance policy release
+
+[Application commit 8118fc1](https://github.com/GudavalliAchyuth/attendance-leave-system/commit/8118fc19c23d86d5dec2a032ad077fcd4f965fc9) · [GitHub Actions run 53045791230](https://github.com/GudavalliAchyuth/attendance-leave-system/actions/runs/53045791230)
+
+All three jobs passed on this application revision.
+
+| Check | Result |
+| --- | --- |
+| Java 21 and PostgreSQL 17 | 1,439 tests passed with zero failures, errors or skips. Flyway applied migrations through V22. |
+| Frontend | Lint and build passed. Chromium and WebKit passed 40 mobile report checks. The isolated settings test covered preview, validation, save and restore. |
+| Containers | Docker builds, Trivy scan and isolated smoke checks passed. |
+
+The release checks returned HTTP 200 for the application and CSRF endpoint and HTTP 401 for unauthenticated access to application settings. The isolated tests use sample data. A full live three-role walkthrough remains a separate manual check.
+
 ## Recorded results on 19 December 2026
 
 | Check | Evidence | Result |
