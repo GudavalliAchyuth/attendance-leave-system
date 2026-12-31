@@ -25,6 +25,10 @@ final class ChatMemory {
         return List.of();
     }
 
+    synchronized void clear(Key key) {
+        sessions.remove(key);
+    }
+
     synchronized void add(Key key, Turn turn) {
         if (key.conversation() == null) return;
         var turns = new ArrayList<>(read(key));

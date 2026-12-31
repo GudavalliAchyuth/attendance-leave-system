@@ -17,6 +17,7 @@ import java.util.Set;
 
 @Service
 public class ChatbotLlmService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ChatbotLlmService.class);
     @Value("${CHATBOT_LLM_PROVIDER:none}")
     private String provider;
     @Value("${CHATBOT_LLM_MODEL:}")
@@ -37,6 +38,9 @@ public class ChatbotLlmService {
 
     Optional<String> complete(String system, Map<String, ?> input) {
         if (!firstEnabled()) return Optional.empty();
+        long start = System.nanoTime();
+        String stage = input.containsKey("availableTools") ? "plan" : "answer";
+        String outcome = "unavailable";
         try {
             String prompt = mapper.writeValueAsString(input);
             if (input.get("facts") instanceof Map<?, ?> facts && !facts.isEmpty()
@@ -44,13 +48,28 @@ public class ChatbotLlmService {
                 prompt = "Question: " + mapper.writeValueAsString(input.get("question"))
                         + "\nAuthorized facts for this question:\n" + mapper.writeValueAsString(facts);
             }
-            if (prompt.length() > 48000) return Optional.empty();
-            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
+            if (prompt.length() > 48000) {
+                outcome = "context_limit";
+                return Optional.empty();
+            }
+            var result = chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
                     .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
+            outcome = result.isPresent() ? "received" : "empty_or_invalid";
+            return result;
         } catch (InterruptedException e) {
+            outcome = "interrupted";
             Thread.currentThread().interrupt();
         } catch (Exception unavailable) {
-            // Do not log user prompts, provider bodies or credentials.
+            Throwable cause = unavailable instanceof java.util.concurrent.ExecutionException
+                    ? unavailable.getCause() : unavailable;
+            if (cause instanceof java.util.concurrent.TimeoutException
+                    || cause instanceof java.net.http.HttpTimeoutException) outcome = "timeout";
+            else if (cause instanceof com.fasterxml.jackson.core.JsonProcessingException) outcome = "invalid_json";
+            else if (cause instanceof java.io.IOException) outcome = "transport";
+        } finally {
+            // Never include prompts, IDs, exception messages, headers or provider bodies.
+            LOG.info("chatbot model stage={} outcome={} elapsedMs={}", stage, outcome,
+                    (System.nanoTime() - start) / 1_000_000);
         }
         return Optional.empty();
     }
@@ -226,8 +245,10 @@ public class ChatbotLlmService {
         HttpResponse<String> response = local ? client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
                 : timedCloudRequest(builder.build());
         int status = response.statusCode();
-        if (status < 200 || status >= 300)
+        if (status < 200 || status >= 300) {
+            LOG.info("chatbot provider stage={} httpStatus={}", routing ? "route" : planning ? "plan" : "answer", status);
             return Optional.empty();
+        }
         JsonNode root = mapper.readTree(response.body());
         if (local && (!root.path("done").asBoolean(true) || "length".equals(root.path("done_reason").asText())))
             return Optional.empty();

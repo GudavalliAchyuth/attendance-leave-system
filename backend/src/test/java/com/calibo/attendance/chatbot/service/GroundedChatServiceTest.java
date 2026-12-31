@@ -158,10 +158,10 @@ class GroundedChatServiceTest {
         assertEquals("Attendance percentage", selected.getFirst().get("title"));
     }
 
-    @Test void explicitFollowUpRefreshesTheLastToolEvenWhenPlannerMissesTheReference() {
+    @Test void explicitFollowUpRefreshesTheLastToolWithoutReplanning() {
         login(Role.TRAINER);
         when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_ASSIGNED_LEARNERS)),
-                Optional.of("Three assigned learners."), Optional.of("{\"tools\":[],\"followUp\":false}"),
+                Optional.of("Three assigned learners."),
                 Optional.of("Now there are four."));
         when(executor.execute(GET_ASSIGNED_LEARNERS, Map.of()))
                 .thenReturn(Map.of("totalLearners", 3), Map.of("totalLearners", 4));
@@ -183,7 +183,7 @@ class GroundedChatServiceTest {
         when(executor.execute(GET_MY_NOTIFICATIONS, Map.of())).thenReturn(counts);
         when(formatter.focusedMessage(eq(GET_MY_NOTIFICATIONS), eq(counts), anyString()))
                 .thenReturn("7 unread notifications");
-        var result = ask("How many unread notifications do I have?").orElseThrow();
+        var result = ask("Please check my unread notifications.").orElseThrow();
         assertEquals("LLM", result.answerSource());
         assertEquals("GET_MY_NOTIFICATIONS", result.tool());
         assertSame(counts, result.data());
@@ -243,8 +243,11 @@ class GroundedChatServiceTest {
                 Optional.of("20 of 25 counted, so 80%."), Optional.of("All three days count, giving 100%."),
                 Optional.of("One present and one pending gives 100%."));
         String question = "Why can attendance percentage be 100% with pending days? Explain with an example.";
-        assertTrue(ask(question).isEmpty());
-        assertTrue(ask(question).isEmpty());
+        for (int i = 0; i < 2; i++) {
+            var fallback = ask(question).orElseThrow();
+            assertEquals("RULES", fallback.answerSource());
+            assertTrue(fallback.message().contains("1 / 1 = 100%"));
+        }
         assertEquals("LLM", ask(question).orElseThrow().answerSource());
         verifyNoInteractions(executor);
     }
@@ -289,6 +292,46 @@ class GroundedChatServiceTest {
         assertTrue(ask(q).isEmpty());
         assertEquals("LLM", ask(q).orElseThrow().answerSource());
         verify(model, times(2)).complete(anyString(), argThat(m -> !m.toString().contains("Half-Day")));
+        verifyNoInteractions(executor);
+    }
+    @Test void fourTurnLearnerSequenceSurvivesUnavailableWriterAndRefreshesCounts() {
+        login(Role.LEARNER);
+        when(executor.execute(GET_MY_NOTIFICATIONS, Map.of()))
+                .thenReturn(Map.of("unreadNotifications", 1), Map.of("unreadNotifications", 2));
+        when(formatter.focusedMessage(eq(GET_MY_NOTIFICATIONS), any(), anyString()))
+                .thenReturn("You have 1 unread notification.", "You have 2 unread notifications.");
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("You have 1 unread notification."),
+                Optional.empty(), Optional.empty(),
+                Optional.of("Pending days are excluded, so 1 / 1 = 100% provisionally."));
+
+        assertEquals("LLM", ask("How many unread notifications do I have? Answer in one sentence.")
+                .orElseThrow().answerSource());
+        var refresh = ask("Explain that again in simple words.").orElseThrow();
+        assertEquals("RULES", refresh.answerSource());
+        assertEquals("You have 2 unread notifications.", refresh.message());
+        var example = ask("Why can attendance percentage be 100% when some days are still pending? Explain with a simple example.")
+                .orElseThrow();
+        assertEquals("RULES", example.answerSource());
+        assertTrue(example.message().contains("1 / 1 = 100%"));
+        assertNull(example.data());
+        var finalTurn = ask("Explain that again in one sentence.").orElseThrow();
+        assertEquals("LLM", finalTurn.answerSource());
+        assertTrue(finalTurn.message().contains("100%"));
+        verify(model, times(2)).complete(contains("supplied example in one sentence"), anyMap());
+        verify(executor, times(2)).execute(GET_MY_NOTIFICATIONS, Map.of());
+        verifyNoMoreInteractions(executor);
+        verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
+    }
+
+    @Test void failedNewTopicCannotReuseEarlierLiveData() {
+        login(Role.LEARNER);
+        var key = new ChatMemory.Key(1L, Role.LEARNER, id);
+        memory.add(key, new ChatMemory.Turn("My notifications", List.of(GET_MY_NOTIFICATIONS)));
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.empty());
+        assertTrue(ask("Show my holidays").isEmpty());
+        assertTrue(memory.read(key).isEmpty());
+        assertEquals("CLARIFICATION_REQUIRED", ask("Explain that again.").orElseThrow().status());
         verifyNoInteractions(executor);
     }
 }
