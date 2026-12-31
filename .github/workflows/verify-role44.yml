@@ -42,6 +42,78 @@ jobs:
             fi
             sleep "$((attempt * 30))"
           done
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Prepare isolated browser
+        run: |
+          npm ci --prefix frontend --no-fund --no-audit
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          cat > "$RUNNER_TEMP/browser/roles.cjs" <<'JS'
+          const {chromium}=require('playwright-core');
+          const {spawn}=require('node:child_process');
+          const assert=require('node:assert/strict');
+          const [port,admin,trainer,learner]=process.argv.slice(2);
+          const dev=spawn(process.execPath,['node_modules/vite/bin/vite.js'],{cwd:'../frontend',stdio:'inherit'});
+          (async()=>{
+           let browser;
+           try {
+            for(let i=0;i<60;i++){try{if((await fetch('http://localhost:5173')).ok)break;}catch{} await new Promise(r=>setTimeout(r,500));}
+            browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
+            for(const [role,user,qs] of [
+             ['ADMIN',admin,[['How many batches were there in total?','GET_ACADEMY_OVERVIEW'],['How many learners were there?','GET_ACADEMY_OVERVIEW'],['Did the new batches get updated?','GET_ACADEMY_RECENT_CHANGES']]],
+             ['TRAINER',trainer,[['Show my assigned learners','GET_ASSIGNED_LEARNERS'],['Was my leave approved?','ACCESS_DENIED']]],
+             ['LEARNER',learner,[['Show my attendance today, leave summary and upcoming holidays','SUCCESS'],['Show my leave documents','GET_LEAVE_ROSTER'],['Which learners took leave this month?','ACCESS_DENIED']]]
+            ]) {
+             const ctx=await browser.newContext();
+             const page=await ctx.newPage();
+             page.setDefaultTimeout(18000);
+             page.on('pageerror',err=>console.log('UI error',err.message.slice(0,150)));
+             page.on('response',r=>{if(r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)});
+             await page.route('**/*',async route=>{
+               const u=new URL(route.request().url());
+               if(u.origin!=='http://localhost:5173')return route.abort();
+               return route.continue();
+             });
+             await page.goto('http://localhost:5173');
+             await page.locator('input[autocomplete=username]:visible').fill(user);
+             await page.locator('input[autocomplete=current-password]').fill('IntegrationTest@2026');
+             await page.locator('button[type=submit]:visible').first().click();
+             await page.locator('[aria-label="Open Attendance Assistant"],[aria-label="Open academy assistant"]').first().click();
+             const box=page.locator('[placeholder="Ask me a question..."]:visible').first();
+             for (const [question,expected] of qs) {
+               await box.fill(question);
+               const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/chatbot/chat')&&r.request().method()==='POST');
+               await box.press('Enter');
+               const res=await response;
+               assert.equal(res.status(),200);
+               const result=(await res.json()).data;
+               console.log('ROLE44 UI',role,question,result.status,result.tool,result.message.slice(0,150));
+               assert.ok(result.status===expected||result.tool===expected);
+               const phrase=result.message.split('\n')[0].replace(/[*#_]/g,'').trim().slice(0,16);
+               await page.getByText(phrase,{exact:false}).last().waitFor({state:'visible'});
+               await box.waitFor();
+               await page.waitForFunction(()=>document.activeElement?.placeholder==='Ask me a question...',undefined,{timeout:4000});
+             }
+             console.log('ROLE44 BROWSER PASSED',role);
+             await ctx.close();
+            }
+           }finally{if(browser)await browser.close();dev.kill();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('backend/src/test/java/com/calibo/attendance/integration/LiveRole44Test.java')
+          s=p.read_text().replace('WebEnvironment.RANDOM_PORT','WebEnvironment.DEFINED_PORT')
+          marker='System.out.println("ROLE44 ALL THREE PASSED");'
+          assert s.count(marker)==1
+          p.write_text(s.replace(marker,marker+'''
+                  var ui=new ProcessBuilder("node",System.getenv("RUNNER_TEMP")+"/browser/roles.cjs",
+                          Integer.toString(port),admin.getUsername(),trainer.getUsername(),learner.getUsername())
+                          .inheritIO().start();
+                  assertTrue(ui.waitFor(150,java.util.concurrent.TimeUnit.SECONDS));
+                  assertEquals(0,ui.exitValue());'''))
+          PY
       - name: Run tests against an isolated database
         working-directory: backend
         shell: bash
