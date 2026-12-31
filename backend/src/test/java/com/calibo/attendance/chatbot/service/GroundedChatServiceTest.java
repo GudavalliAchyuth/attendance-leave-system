@@ -384,6 +384,20 @@ class GroundedChatServiceTest {
 
     private static final String OVERVIEW = "Give me an academy overview with total learner, trainer and batch counts.";
 
+    @Test void overviewAcceptsEquivalentPhrasingButRejectsSwappedCountsAndExtraClaims() {
+        login(Role.ADMIN);
+        when(executor.execute(GET_ACADEMY_OVERVIEW, Map.of())).thenReturn(
+                Map.of("totalLearners", 9, "totalTrainers", 4, "totalBatches", 2));
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("Total Learners: 9, Total Trainers: 4, Total Batches: 2."),
+                Optional.of("The academy currently has 9 learners, 4 trainers and 2 batches."),
+                Optional.of("9 learners, 4 trainers, and 2 batches in the academy."),
+                Optional.of("The academy has 4 learners, 9 trainers and 2 batches."),
+                Optional.of("9 learners, 4 trainers and 2 batches, all active."));
+        for (int i = 0; i < 3; i++) assertEquals("LLM", ask(OVERVIEW).orElseThrow().answerSource());
+        for (int i = 0; i < 2; i++) assertEquals("RULES", ask(OVERVIEW).orElseThrow().answerSource());
+    }
+
     @Test void overviewSurvivesModelFailureAndRestatementRefreshesAllThreeTotals() {
         login(Role.ADMIN);
         when(model.complete(anyString(), anyMap())).thenReturn(Optional.empty(), Optional.of("There are 99 learners."),
