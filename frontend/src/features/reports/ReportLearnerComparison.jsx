@@ -9,9 +9,7 @@ export default function ReportLearnerComparison({ data, threshold }) {
   const records = Array.isArray(data) ? data : data?.content ?? [];
   const total = Array.isArray(data) ? data.length : data?.totalElements;
   if (!records.length) return null;
-  if (!Number.isInteger(total) || total !== records.length) return (
-    <Alert severity="info">Comparison requires the complete filtered report. Increase rows per page where possible, or use the detailed table.</Alert>
-  );
+  const complete = Number.isInteger(total) && total === records.length;
   const target = threshold == null ? null : Number(threshold);
   const hasTarget = target !== null && Number.isFinite(target) && target >= 0 && target <= 100;
   const rows = records.map((record, index) => {
@@ -36,7 +34,11 @@ export default function ReportLearnerComparison({ data, threshold }) {
   });
   return (
     <Card sx={{ minWidth: 0 }}><CardContent><Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">Complete filtered report · one row per learner and batch where applicable.</Typography>
+      {complete ? (
+        <Typography variant="body2" color="text.secondary">Complete filtered report · one row per learner and batch where applicable.</Typography>
+      ) : (
+        <Alert severity="info">Comparison, sorting and filters cover only the current table page. Change pages in the table to compare other learners.</Alert>
+      )}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
         <TextField select size="small" label="Filter" value={!hasTarget && ['below', 'met'].includes(filter) ? 'all' : filter} onChange={event => { setFilter(event.target.value); setLimit(5); }} sx={{ minWidth: 180 }}>
           <MenuItem value="all">All learners</MenuItem>
@@ -51,8 +53,8 @@ export default function ReportLearnerComparison({ data, threshold }) {
           <MenuItem value="name">Learner name</MenuItem>
         </TextField>
       </Stack>
-      {rows.length ? <AttendanceComparisonChart rows={rows.slice(0, limit)} threshold={threshold} title="Learner attendance comparison" /> : <Alert severity="info">No rows match this filter.</Alert>}
-      <Typography variant="caption" color="text.secondary">Showing {Math.min(limit, rows.length)} of {rows.length} matching rows ({total} report rows).</Typography>
+      {rows.length ? <AttendanceComparisonChart rows={rows.slice(0, limit)} threshold={threshold} title={complete ? 'Learner attendance comparison' : 'Learner comparison (current page)'} /> : <Alert severity="info">No rows match this filter.</Alert>}
+      <Typography variant="caption" color="text.secondary">Showing {Math.min(limit, rows.length)} of {rows.length} matching rows ({records.length} {complete ? 'report' : 'current page'} rows).</Typography>
       <Stack direction="row" spacing={1}>
         {limit < rows.length && <Button onClick={() => setLimit(value => value + 5)}>Show more</Button>}
         {limit > 5 && <Button onClick={() => setLimit(5)}>Show less</Button>}

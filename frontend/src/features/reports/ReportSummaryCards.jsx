@@ -9,6 +9,7 @@ import {
   CardContent,
   Stack,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
 
 import {
@@ -221,7 +222,8 @@ export default function ReportSummaryCards({
   report,
   loading = false,
 }) {
-const theme = useTheme();
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down('sm'));
 const isDaily = reportType === 'DAILY';
 
 const isAggregate =
@@ -447,86 +449,106 @@ if (isAggregate) {
                     minWidth: 0,
                   }}
                 >
-                  <Box
-                    sx={{
-                      height: { xs: 260, sm: 300, lg: 320 },
-                      width: '100%',
-                      minWidth: 0,
-                    }}
-                  >
-                    <ResponsiveContainer
-                      width="100%"
-                      height="100%"
-                      minWidth={0}
-                      minHeight={1}
-                    >
-                      <BarChart
-                        maxBarSize={68}
-                        data={chartData}
-                        margin={{
-                          top: 36,
-                          right: 10,
-                          bottom: 5,
-                          left: 0,
+                  {compact ? (
+                    <Stack spacing={2} component="ul" aria-label="Attendance breakdown" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+                      {chartData.map(({ name, value, color }) => (
+                        <Stack component="li" spacing={0.5} key={name}>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 0.5 }}>
+                            <Typography variant="body2" fontWeight={600}>{name}</Typography>
+                            <Typography variant="body2" sx={{ ml: 'auto', fontVariantNumeric: 'tabular-nums' }}>
+                              {Number(value.toFixed(2))} ({share(value)})
+                            </Typography>
+                          </Box>
+                          <Box aria-hidden="true" sx={{ height: 12, bgcolor: 'action.disabledBackground', borderRadius: 1 }}>
+                            <Box sx={{ height: '100%', width: `${100 * value / chartTotal}%`, bgcolor: color, borderRadius: 1 }} />
+                          </Box>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <>
+                      <Box
+                        sx={{
+                          height: { xs: 260, sm: 300, lg: 320 },
+                          width: '100%',
+                          minWidth: 0,
                         }}
                       >
-                        <CartesianGrid
-                          strokeDasharray="3 3"
-                          stroke="currentColor"
-                          strokeOpacity={0.12}
-                        />
-
-                        <XAxis
-                            dataKey="name"
-                            interval={0}
-                            angle={-25}
-                            textAnchor="end"
-                            height={70}
-                            tick={{ fontSize: 10, fill: (theme.vars ?? theme).palette.text.secondary }}
-                          />
-
-                        <YAxis
-                          allowDecimals={!isDaily}
-                          tick={{ fill: (theme.vars ?? theme).palette.text.secondary, fontSize: 12 }}
-                          domain={[0, (max) => Math.max(1, Math.ceil(max * 1.2))]}
-                          width={52}
-                        />
-
-                        <Tooltip cursor={{ fill: "var(--mui-palette-action-hover)" }} content={<AttendanceChartTooltip total={chartTotal} />} />
-
-                        <Bar
-                          isAnimationActive={false}
-                          dataKey="value"
-                          name={
-                            isDaily
-                              ? 'Learners'
-                              : 'Equivalent Days'
-                          }
-                          radius={[4, 4, 0, 0]}
+                        <ResponsiveContainer
+                          width="100%"
+                          height="100%"
+                          minWidth={0}
+                          minHeight={1}
                         >
-                          {chartData.map((item) => (
-                            <Cell
-                              key={item.name}
-                              fill={item.color}
+                          <BarChart
+                            maxBarSize={68}
+                            data={chartData}
+                            margin={{
+                              top: 36,
+                              right: 10,
+                              bottom: 5,
+                              left: 0,
+                            }}
+                          >
+                            <CartesianGrid
+                              strokeDasharray="3 3"
+                              stroke="currentColor"
+                              strokeOpacity={0.12}
                             />
-                          ))}
-                          <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill={(theme.vars ?? theme).palette.text.primary} formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
-                        </Bar>
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </Box>
-                  <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(auto-fit, minmax(95px, 1fr))' }, gap: 1, mt: 1 }}>
-                    {chartData.map((item) => (
-                      <Stack key={item.name} spacing={0.5} sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1, minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.75} alignItems="center">
-                          <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
-                          <Typography variant="caption">{item.name}</Typography>
-                        </Stack>
-                        <Typography variant="subtitle1" fontWeight={700}>{Number(item.value.toFixed(2))}</Typography>
-                        <Typography variant="caption" color="text.secondary">{share(item.value)}</Typography>
-                      </Stack>
-                    ))}
-                  </Box>
+
+                            <XAxis
+                                dataKey="name"
+                                interval={0}
+                                angle={-25}
+                                textAnchor="end"
+                                height={70}
+                                tick={{ fontSize: 10, fill: (theme.vars ?? theme).palette.text.secondary }}
+                              />
+
+                            <YAxis
+                              allowDecimals={!isDaily}
+                              tick={{ fill: (theme.vars ?? theme).palette.text.secondary, fontSize: 12 }}
+                              domain={[0, (max) => Math.max(1, Math.ceil(max * 1.2))]}
+                              width={52}
+                            />
+
+                            <Tooltip cursor={{ fill: "var(--mui-palette-action-hover)" }} content={<AttendanceChartTooltip total={chartTotal} />} />
+
+                            <Bar
+                              isAnimationActive={false}
+                              dataKey="value"
+                              name={
+                                isDaily
+                                  ? 'Learners'
+                                  : 'Equivalent Days'
+                              }
+                              radius={[4, 4, 0, 0]}
+                            >
+                              {chartData.map((item) => (
+                                <Cell
+                                  key={item.name}
+                                  fill={item.color}
+                                />
+                              ))}
+                              <LabelList dataKey="value" position="top" fontSize={13} fontWeight={600} fill={(theme.vars ?? theme).palette.text.primary} formatter={(value) => Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : "N/A"} />
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </Box>
+                      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(auto-fit, minmax(95px, 1fr))' }, gap: 1, mt: 1 }}>
+                        {chartData.map((item) => (
+                          <Stack key={item.name} spacing={0.5} sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 1, minWidth: 0 }}>
+                            <Stack direction="row" spacing={0.75} alignItems="center">
+                              <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: item.color, flexShrink: 0 }} />
+                              <Typography variant="caption">{item.name}</Typography>
+                            </Stack>
+                            <Typography variant="subtitle1" fontWeight={700}>{Number(item.value.toFixed(2))}</Typography>
+                            <Typography variant="caption" color="text.secondary">{share(item.value)}</Typography>
+                          </Stack>
+                        ))}
+                      </Box>
+                    </>
+                  )}
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
                     Shares of {isDaily ? 'daily learner records' : 'equivalent working days'}, not the official attendance percentage.
                   </Typography>

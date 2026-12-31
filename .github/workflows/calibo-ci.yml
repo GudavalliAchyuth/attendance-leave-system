@@ -32,6 +32,12 @@ jobs:
           npm ci --no-fund --no-audit
           npm run lint
           npm run build
+      - name: Check phone layouts in Chromium and WebKit
+        working-directory: frontend
+        run: |
+          npm install --ignore-scripts --no-save --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium webkit
+          node scripts/mobile-reports.mjs
 
   backend:
     name: Maven regression with PostgreSQL 17
