@@ -83,7 +83,8 @@ public class GroundedChatService {
         var catalog = registry.getAvailableTools().stream()
                 .filter(t -> t.name() != GET_MODULE_KNOWLEDGE && t.name() != GET_MODULE_UPDATES)
                 .map(t -> t.name().name()).toList();
-        var plan = model.complete(PLAN, Map.of("role", user.role(), "question", question,
+        boolean knowledgeOnly = generalPolicy(question);
+        var plan = knowledgeOnly ? Optional.of(new ChatPlan(List.of(), false)) : model.complete(PLAN, Map.of("role", user.role(), "question", question,
                 "history", history, "availableTools", catalog)).flatMap(ChatPlan::parse);
         if (plan.isEmpty()) return Optional.empty();
 
@@ -93,7 +94,7 @@ public class GroundedChatService {
         boolean follow = !history.isEmpty() && (referBack || plan.get().followUp());
         if (context.applicationId() != null) tools = List.of(GET_MY_LEAVE_APPLICATIONS);
         else if (referBack || (follow && tools.isEmpty())) tools = history.getLast().tools();
-        else tools = requireEvidence(question, tools);
+        else if (!knowledgeOnly) tools = requireEvidence(question, tools);
         if (tools.size() > 3) return Optional.empty();
         for (var tool : tools) {
             if (!registry.isAllowed(tool)) return denied();
@@ -132,7 +133,15 @@ public class GroundedChatService {
             }
             var reference = ChatReference.select(knowledge.assistantReference(user.role().name()),
                     question + " " + query + " " + tools);
-            var reply = model.complete(WRITE, Map.of("role", user.role(), "question", question,
+            String instructions = WRITE;
+            if (knowledgeOnly) instructions += """
+                    Explain only the requested policy. Pending leave means a request is awaiting a decision.
+                    It is not approved and provides no exemption. Pending attendance means attendance has
+                    not been resolved. Only resolved eligible days enter the denominator. Late and Present
+                    count as attended. For example, 1 Present and 1 Pending gives 1/1 = 100% provisionally.
+                    Do not mention unrelated rules or accounts.
+                    """;
+            var reply = model.complete(instructions, Map.of("role", user.role(), "question", question,
                     "history", follow ? history : List.of(), "reference", reference, "facts", facts))
                     .filter(s -> !s.isBlank() && !s.startsWith("{") && !s.startsWith("[")
                             && !s.contains("://") && !s.contains("<") && !s.contains("~~~") && !s.contains("```"));
@@ -149,6 +158,15 @@ public class GroundedChatService {
         } catch (RuntimeException unavailable) {
             return failure("PROCESSING_ERROR", "I couldn't retrieve the information. Please try again.");
         }
+    }
+
+    // Definitions need the role-visible manual only. Do not read account data just
+    // because the question mentions attendance or leave.
+    private boolean generalPolicy(String question) {
+        String q = question.toLowerCase(Locale.ROOT);
+        return !q.matches("(?s).*\\b(my|me|mine|we|our|i|today|yesterday|lrn\\d+|batch\\d+)\\b.*")
+                && q.matches("(?s).*\\b(attendance|leave|late|pending|absent|holidays?)\\b.*")
+                && q.matches("(?s).*\\b(difference between|how is|how are|why can|what does|definition|what is the difference|how does|how do|what counts)\\b.*");
     }
 
     // A valid JSON plan can still miss required evidence. Never let the writer

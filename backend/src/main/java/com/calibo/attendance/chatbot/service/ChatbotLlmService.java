@@ -40,7 +40,7 @@ public class ChatbotLlmService {
         try {
             String prompt = mapper.writeValueAsString(input);
             if (prompt.length() > 48000) return Optional.empty();
-            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.containsKey("availableTools"))
+            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
                     .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -175,11 +175,12 @@ public class ChatbotLlmService {
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing) throws Exception {
 
-        return chat(local, system, prompt, routing, false);
+        return chat(local, system, prompt, routing, List.of());
     }
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing,
-            boolean planning) throws Exception {
+            List<?> allowedTools) throws Exception {
+        boolean planning = !allowedTools.isEmpty();
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
         if (!routing && firstEnabled()) {
@@ -191,7 +192,7 @@ public class ChatbotLlmService {
                     "required", List.of("tools", "followUp"),
                     "properties", Map.of("followUp", Map.of("type", "boolean"), "tools",
                             Map.of("type", "array", "maxItems", 3, "items", Map.of("type", "string",
-                                    "enum", java.util.Arrays.stream(ChatbotToolName.values()).map(Enum::name).toList()))));
+                                    "enum", allowedTools))));
             if (local) body.put("format", schema);
             else body.put("response_format", Map.of("type","json_schema","json_schema",
                     Map.of("name","chat_plan","strict",true,"schema",schema)));
