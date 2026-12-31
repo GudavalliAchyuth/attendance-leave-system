@@ -452,6 +452,12 @@ public class ChatbotIntentService {
             );
         }
 
+        // Match read-only status questions, never an instruction to update a batch.
+        if (text.matches("(?:did|have|has|were|was|are|is) (?:the )?(?:new |latest |recent )?"
+                + "batch(?:es)? (?:get |been )?(?:updated|saved|added|created)")) {
+            return select(ChatbotToolName.GET_ACADEMY_OVERVIEW, Map.of("view", "recentBatches"));
+        }
+
         // Assigned batches
 
         if (containsAny(

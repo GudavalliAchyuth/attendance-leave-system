@@ -655,7 +655,8 @@ public class ChatbotOrchestrationService {
                     );
 
             case GET_ACADEMY_OVERVIEW ->
-                    academyMessage(data);
+                    data.get("recentBatches") instanceof List<?> rows
+                            ? recentBatchesMessage(rows) : academyMessage(data);
 
             case GET_MY_BATCHES ->
                     batchMessage(result);
@@ -1185,6 +1186,26 @@ public class ChatbotOrchestrationService {
     }
 
     // Assigned batches
+
+    private String recentBatchesMessage(List<?> rows) {
+        if (rows.isEmpty()) return "No batches have been saved yet.";
+        var text = new StringBuilder("Newest saved batches (UTC):");
+        for (Object item : rows) {
+            if (item instanceof Map<?, ?> row) {
+                text.append("\n- ").append(row.get("batchName")).append(" (")
+                        .append(row.get("batchCode")).append(")");
+                if (row.get("createdAt") instanceof java.time.Instant created) {
+                    text.append(" — created ").append(created);
+                    if (row.get("updatedAt") instanceof java.time.Instant updated && updated.isAfter(created)) {
+                        text.append(", last updated ").append(updated);
+                    } else {
+                        text.append(", no later update recorded");
+                    }
+                }
+            }
+        }
+        return text.toString();
+    }
 
     private String batchMessage(Object result) {
 

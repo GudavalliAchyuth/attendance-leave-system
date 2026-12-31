@@ -204,8 +204,13 @@ public class ChatbotToolExecutor {
             }
 
             case GET_ACADEMY_OVERVIEW -> {
-
-                requireOnly(args);
+                requireOnly(args, "view");
+                if (args.containsKey("view")) {
+                    if (!"recentBatches".equals(args.get("view"))) {
+                        throw new IllegalArgumentException("Unsupported academy view.");
+                    }
+                    yield liveDataService.getRecentBatches();
+                }
 
                 yield liveDataService.getAcademyOverview();
             }

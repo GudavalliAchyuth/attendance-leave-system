@@ -688,6 +688,19 @@ public class ChatbotLiveDataService {
     // Academy overview
     // =========================================
 
+    public Map<String, Object> getRecentBatches() {
+        authorizationService.requireAdmin();
+        // BatchService enforces BATCH_READ and returns newest IDs first.
+        var page = batchService.getBatches(null, null, 0, 5);
+        var rows = page.getContent().stream().map(batch -> data(
+                "batchCode", batch.batchCode(),
+                "batchName", batch.batchName(),
+                "createdAt", batch.createdAt(),
+                "updatedAt", batch.updatedAt()
+        )).toList();
+        return data("recentBatches", rows, "totalBatches", page.getTotalElements());
+    }
+
     public Map<String, Object> getAcademyOverview() {
 
         authorizationService.requireAdmin();
