@@ -59,7 +59,7 @@ class GroundedChatServiceTest {
         when(formatter.focusedMessage(eq(tool), any(), anyString())).thenReturn("one", "two");
         when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(tool)), Optional.of("First answer"),
                 Optional.of("{\"tools\":[],\"followUp\":true}"), Optional.of("A fresh explanation"));
-        var first = ask("What is my current situation?").orElseThrow();
+        var first = ask("Explain my current situation?").orElseThrow();
         assertEquals("First answer", first.message());
         assertEquals(tool.name(), first.tool());
         assertEquals("A fresh explanation", ask("Explain that in Telugu").orElseThrow().message());
