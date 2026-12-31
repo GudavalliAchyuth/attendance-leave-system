@@ -1,6 +1,7 @@
 package com.calibo.attendance.settings.dto;
 
 import java.util.List;
+import com.calibo.attendance.attendance.service.AttendanceCalculationPolicy;
 
 public record ApplicationSettingsResponse(
 
@@ -18,7 +19,9 @@ public record ApplicationSettingsResponse(
 
         boolean notificationsEnabled,
 
-        int attendanceWarningTarget
+        int attendanceWarningTarget,
+
+        AttendanceCalculationPolicy attendanceCalculationPolicy
 
 ) {
     public ApplicationSettingsResponse(String timezone, int window, boolean multiple,
@@ -26,6 +29,12 @@ public record ApplicationSettingsResponse(
         this(timezone, window, multiple, days, past, approval, notifications, 75);
     }
 
+
+    public ApplicationSettingsResponse(String timezone, int window, boolean multiple,
+            List<Integer> days, boolean past, boolean approval, boolean notifications, int target) {
+        this(timezone, window, multiple, days, past, approval, notifications, target,
+                AttendanceCalculationPolicy.BRD_DEFAULT);
+    }
 
     public ApplicationSettingsResponse {
 

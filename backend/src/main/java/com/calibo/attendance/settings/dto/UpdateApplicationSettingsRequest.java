@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.Map;
 
 public record UpdateApplicationSettingsRequest(
 
@@ -55,9 +56,16 @@ public record UpdateApplicationSettingsRequest(
         )
         Boolean notificationsEnabled,
 
-        @Min(1) @Max(99) Integer attendanceWarningTarget
+        @Min(1) @Max(99) Integer attendanceWarningTarget,
+
+        Map<String, Object> attendanceCalculationPolicy
 
 ) {
+    public UpdateApplicationSettingsRequest(String timezone, Integer window, Boolean multiple,
+            List<Integer> days, Boolean past, Boolean approval, Boolean notifications, Integer target) {
+        this(timezone, window, multiple, days, past, approval, notifications, target, null);
+    }
+
     public UpdateApplicationSettingsRequest(String timezone, Integer window, Boolean multiple,
             List<Integer> days, Boolean past, Boolean approval, Boolean notifications) {
         this(timezone, window, multiple, days, past, approval, notifications, null);

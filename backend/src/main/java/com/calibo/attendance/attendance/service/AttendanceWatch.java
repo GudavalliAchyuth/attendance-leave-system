@@ -62,10 +62,11 @@ public class AttendanceWatch {
         var roster = roster(settings.today());
         List<Warning> result = new ArrayList<>();
         int target = settings.getWarningTarget();
+        boolean countAbsence = settings.getAttendanceCalculationPolicy().countAbsence();
         for (var m : roster.members()) {
             var snapshot = roster.totals().get(m.id());
             if (snapshot == null) continue;
-            var risk = AttendanceRisk.of(snapshot.summary(), target);
+            var risk = AttendanceRisk.of(snapshot.summary(), target, countAbsence);
             if (risk != null) result.add(new Warning(m.name(), m.code(), m.batch(), risk));
         }
         result.sort(Comparator.comparing(w -> w.risk().rate()));
@@ -75,7 +76,8 @@ public class AttendanceWatch {
     @Transactional(readOnly = true)
     public List<String> mine() {
         var day = settings.today();
-        var risk = AttendanceRisk.of(summaries.getOwnSummary(day.withDayOfMonth(1), day), settings.getWarningTarget());
+        var risk = AttendanceRisk.of(summaries.getOwnSummary(day.withDayOfMonth(1), day), settings.getWarningTarget(),
+                settings.getAttendanceCalculationPolicy().countAbsence());
         return risk == null ? List.of() : List.of(risk.message());
     }
 
@@ -111,11 +113,12 @@ public class AttendanceWatch {
         }
         Set<Long> pending = new HashSet<>();
         int target = settings.getWarningTarget();
+        boolean countAbsence = settings.getAttendanceCalculationPolicy().countAbsence();
         for (var m : roster.members()) {
             var snapshot = roster.totals().get(m.id());
             if (snapshot == null) continue;
             if (snapshot.pendingBatches().contains(m.batchId())) pending.add(m.batchId());
-            var risk = AttendanceRisk.of(snapshot.summary(), target);
+            var risk = AttendanceRisk.of(snapshot.summary(), target, countAbsence);
             if (risk != null && sent.add(m.userId())) {
                 notifications.sendNotification(m.userId(), learnerTitle, risk.message(),
                         NotificationType.ATTENDANCE);

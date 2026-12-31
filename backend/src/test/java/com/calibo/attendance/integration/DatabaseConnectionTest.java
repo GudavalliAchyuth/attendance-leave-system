@@ -131,7 +131,7 @@ class DatabaseConnectionTest {
     }
 
     @Test
-    void shouldHaveEightDefaultSystemSettings() {
+    void shouldHaveNineDefaultSystemSettings() {
 
         Number settingsCount = (Number) entityManager
                 .createNativeQuery("""
@@ -140,7 +140,7 @@ class DatabaseConnectionTest {
                         """)
                 .getSingleResult();
 
-        assertEquals(8L, settingsCount.longValue());
+        assertEquals(9L, settingsCount.longValue());
 
         assertEquals("75", entityManager.createNativeQuery("""
                 SELECT CAST(setting_value AS text)

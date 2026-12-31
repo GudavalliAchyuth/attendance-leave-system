@@ -2,6 +2,7 @@
 package com.calibo.attendance.settings.service;
 
 import com.calibo.attendance.settings.entity.SystemSetting;
+import com.calibo.attendance.attendance.service.AttendanceCalculationPolicy;
 import com.calibo.attendance.settings.repository.SystemSettingRepository;
 
 import org.springframework.stereotype.Service;
@@ -30,6 +31,16 @@ public class SystemSettingsReader {
 
     public static final String TIMEZONE =
             "application.timezone";
+
+    public static final String ATTENDANCE_CALCULATION_POLICY = "attendance.calculation_policy";
+
+    public AttendanceCalculationPolicy getAttendanceCalculationPolicy() {
+        try {
+            return AttendanceCalculationPolicy.fromValue(getRequiredValue(ATTENDANCE_CALCULATION_POLICY));
+        } catch (IllegalArgumentException e) {
+            throw invalidSetting(ATTENDANCE_CALCULATION_POLICY);
+        }
+    }
 
     public static final String WARNING_TARGET = "attendance.warning_target_percent";
 

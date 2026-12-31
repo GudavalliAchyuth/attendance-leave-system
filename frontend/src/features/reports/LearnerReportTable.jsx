@@ -419,8 +419,8 @@ export default function LearnerReportTable({
           color="text.secondary"
         >
           Attendance percentages are calculated by
-          the server. Approved leave is excluded
-          from eligible attendance duration.
+          the server using the current academy calculation policy.
+          Approved leave and absences are handled according to that policy.
           Pending attendance may result in
           provisional percentages. N/A indicates
           that a percentage is unavailable.

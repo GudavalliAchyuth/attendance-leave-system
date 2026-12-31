@@ -315,7 +315,7 @@ applicable dates and leave fraction.
 
 ## 10. Attendance Percentage Calculation
 
-### 10.1 Standard Full-Day Formula
+### 10.1 Default BRD Full-Day Formula
 
 Attendance Percentage =
 (Present Days + Late Days) / Countable Working Days * 100
@@ -330,7 +330,7 @@ Eligible working days exclude:
 - Dates outside the applicable batch period.
 - Dates outside the learner's assignment period.
 
-### 10.2 Attendance Calculation Rules
+### 10.2 Default Attendance Calculation Rules
 
 | Status | Numerator | Denominator |
 |---|---|---|
@@ -340,9 +340,9 @@ Eligible working days exclude:
 | ON_LEAVE | Not included | Excluded |
 | Holiday | Not included | Excluded |
 | Non-working day | Not included | Excluded |
-| PENDING | Unresolved | Policy confirmation required |
+| PENDING | Unresolved | Excluded until resolved |
 
-This table describes full-day attendance.
+This table describes the default full-day attendance rule. Administrators can change Late credit (0–100%), whether Absent counts in the denominator, and approved leave treatment (excluded, counted as unattended or counted as attended). Present always counts in full and holidays, non-working days and unresolved attendance remain excluded. See [Attendance calculation policy](../ATTENDANCE_CALCULATION_POLICY.md) for the settings/API contract, half-day handling and verification.
 
 ### 10.3 Example
 

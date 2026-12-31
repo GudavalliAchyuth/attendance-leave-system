@@ -19,6 +19,7 @@ import {
   Stack,
   Switch,
   TextField,
+  MenuItem,
   Typography,
 } from '@mui/material';
 
@@ -50,10 +51,16 @@ const WEEKDAYS = [
   { value: 7, label: 'Sunday' },
 ];
 
+const BRD_POLICY = { lateCreditPercent: 100, countAbsence: true, approvedLeaveTreatment: 'EXCLUDED' };
+
 function normalizeSettings(settings) {
   return {
     timezone: settings.timezone,
     attendanceWarningTarget: settings.attendanceWarningTarget ?? 75,
+    attendanceCalculationPolicy: {
+      ...BRD_POLICY,
+      ...settings.attendanceCalculationPolicy,
+    },
 
     attendanceCorrectionWindowDays:
       settings.attendanceCorrectionWindowDays,
@@ -245,6 +252,19 @@ export default function ApplicationSettingsForm({
 
   const updateField = fieldUpdater(setForm, setErrors, setServerError);
 
+  function updatePolicy(field, value) {
+    updateField('attendanceCalculationPolicy', { ...form.attendanceCalculationPolicy, [field]: value });
+  }
+
+  const policy = form.attendanceCalculationPolicy;
+  const lateCredit = Number(policy.lateCreditPercent);
+  const validLate = String(policy.lateCreditPercent).trim() !== '' &&
+    Number.isInteger(lateCredit) && lateCredit >= 0 && lateCredit <= 100;
+  const exampleCountable = 18 + (policy.countAbsence ? 2 : 0)
+    + (policy.approvedLeaveTreatment === 'EXCLUDED' ? 0 : 2);
+  const exampleAttended = 16 + 2 * lateCredit / 100
+    + (policy.approvedLeaveTreatment === 'COUNT_AS_PRESENT' ? 2 : 0);
+
   function toggleWorkingDay(day) {
     const selected =
       form.defaultWorkingDays.includes(day);
@@ -280,6 +300,10 @@ export default function ApplicationSettingsForm({
     const target = Number(form.attendanceWarningTarget);
     if (!Number.isInteger(target) || target < 1 || target > 99) {
       nextErrors.attendanceWarningTarget = 'Enter a whole percentage from 1 to 99.';
+    }
+
+    if (!validLate) {
+      nextErrors.attendanceCalculationPolicy = 'Enter a whole percentage from 0 to 100.';
     }
 
     const rawDays =
@@ -352,6 +376,7 @@ export default function ApplicationSettingsForm({
 
       timezone: form.timezone.trim(),
       attendanceWarningTarget: Number(form.attendanceWarningTarget),
+      attendanceCalculationPolicy: { ...policy, lateCreditPercent: lateCredit },
 
       attendanceCorrectionWindowDays:
         Number(
@@ -493,6 +518,60 @@ export default function ApplicationSettingsForm({
             }}
             sx={{ maxWidth: 450 }}
           />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Attendance Calculation"
+          description="Configure how resolved attendance contributes to the percentage."
+          icon={FactCheckOutlined}
+        >
+          <Alert severity="warning">
+            Defaults match BRD section 5.6. Custom rules recalculate current and historical reports,
+            alerts and exports for every batch. Recorded attendance and leave decisions are unchanged.
+            Use the academy defaults unless a different policy is authorized.
+          </Alert>
+          <TextField
+            type="number" label="Late attendance credit (%)"
+            value={policy.lateCreditPercent} disabled={saving} required
+            error={Boolean(errors.attendanceCalculationPolicy)}
+            helperText={errors.attendanceCalculationPolicy || '100 = full credit; 50 = half credit; 0 = no credit.'}
+            onChange={(event) => updatePolicy('lateCreditPercent', event.target.value)}
+            slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }}
+            sx={{ maxWidth: 450 }}
+          />
+          <TextField
+            select label="Absent days" value={policy.countAbsence ? 'COUNT' : 'EXCLUDED'} disabled={saving}
+            onChange={(event) => updatePolicy('countAbsence', event.target.value === 'COUNT')}
+            helperText="Absences never receive attendance credit."
+            sx={{ maxWidth: 450 }}
+          >
+            <MenuItem value="COUNT">Count as unattended (BRD default)</MenuItem>
+            <MenuItem value="EXCLUDED">Exclude from countable days</MenuItem>
+          </TextField>
+          <TextField
+            select label="Approved leave" value={policy.approvedLeaveTreatment} disabled={saving}
+            onChange={(event) => updatePolicy('approvedLeaveTreatment', event.target.value)}
+            helperText="Applies to the approved full-day or half-day portion."
+            sx={{ maxWidth: 450 }}
+          >
+            <MenuItem value="EXCLUDED">Exclude (BRD default)</MenuItem>
+            <MenuItem value="COUNT_AS_ABSENT">Count as unattended</MenuItem>
+            <MenuItem value="COUNT_AS_PRESENT">Count as attended</MenuItem>
+          </TextField>
+          <Typography variant="body2" color="text.secondary">
+            Present remains 100% credit. Pending attendance, holidays and non-working days are excluded.
+          </Typography>
+          <Alert severity="info">
+            BRD example: 16 Present, 2 Late, 2 Absent, 2 Approved Leave.
+            {validLate && ' Under this rule: ' + exampleAttended + ' ÷ ' + exampleCountable
+              + ' × 100 = ' + (exampleAttended / exampleCountable * 100).toFixed(2) + '%.'}
+          </Alert>
+          <Box>
+            <Button variant="outlined" disabled={saving}
+              onClick={() => updateField('attendanceCalculationPolicy', { ...BRD_POLICY })}>
+              Restore BRD defaults
+            </Button>
+          </Box>
         </SettingsSection>
 
         <SettingsSection

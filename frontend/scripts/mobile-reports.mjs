@@ -16,7 +16,7 @@ import '@/styles/global.css';
 import '@/styles/roleLayouts.css';
 
 window.showReport = type => {
-  const summary = { workingDays: 20, pendingDays: 2, pendingEquivalentDays: 2, attendedDays: 12,
+  const summary = { workingDays: 20, pendingDays: 2, pendingEquivalentDays: 2, eligibleAttendanceDays: 15.5, attendedDays: 12,
     absentEquivalentDays: 3.5, approvedLeaveDays: 2.5, attendancePercentage: 77.42, calculationComplete: false };
   const report = { presentCount: 6, absentCount: 1, lateCount: 1, onLeaveCount: 1, pendingCount: 1,
     attendancePercentage: 87.5, summary, attendanceSummary: summary,
@@ -86,3 +86,6 @@ try {
   await server.close();
   await rm(outDir, { recursive: true });
 }
+
+// Run the isolated settings workflow as part of the existing frontend CI check.
+await import('./attendance-policy.mjs');

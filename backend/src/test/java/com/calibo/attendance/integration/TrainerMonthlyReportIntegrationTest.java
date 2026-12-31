@@ -324,4 +324,55 @@ class TrainerMonthlyReportIntegrationTest {
             assertEquals("Leave", sheet.getRow(sheet.getLastRowNum()).getCell(5).getStringCellValue());
         }
     }
+
+    @Autowired private com.calibo.attendance.settings.service.SystemSettingsService settingService;
+    @Autowired private com.calibo.attendance.attendance.service.AttendanceSummaryService attendanceSummaries;
+
+    @Test
+    void savedPolicyRecalculatesLearnerTrainerAdminAndExportWithoutEditingMarks() throws Exception {
+        var mark = entityManager.createQuery("""
+                select a from Attendance a
+                where a.learner.id = :id and a.attendanceDate = :day
+                """, Attendance.class).setParameter("id", visible.getId())
+                .setParameter("day", first).getSingleResult();
+        mark.markAttendance(AttendanceStatus.LATE, admin, null);
+        entityManager.flush();
+
+        assertEquals(new java.math.BigDecimal("100.00"), details.read(month, batch.getId(), visible.getId()).percentage());
+        var policy = java.util.Map.<String, Object>of("lateCreditPercent", 50,
+                "countAbsence", true, "approvedLeaveTreatment", "EXCLUDED");
+        var key = com.calibo.attendance.settings.service.SystemSettingsReader.ATTENDANCE_CALCULATION_POLICY;
+        var change = new com.calibo.attendance.settings.dto.UpdateSystemSettingRequest(policy);
+        assertThrows(ForbiddenException.class, () -> settingService.updateSetting(key, change));
+        authenticate(visible.getUser());
+        assertThrows(ForbiddenException.class, () -> settingService.updateSetting(key, change));
+        authenticate(admin);
+        var current = settingService.getApplicationSettings();
+        var request = new com.calibo.attendance.settings.dto.UpdateApplicationSettingsRequest(
+                current.timezone(), current.attendanceCorrectionWindowDays(), current.allowMultipleTrainers(),
+                current.defaultWorkingDays(), current.allowPastDateLeaveApplication(),
+                current.trainerApprovalEnabled(), current.notificationsEnabled(), current.attendanceWarningTarget(), policy);
+        var saved = settingService.updateApplicationSettings(request);
+        assertEquals(50, saved.attendanceCalculationPolicy().lateCreditPercent());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(50, settings.getAttendanceCalculationPolicy().lateCreditPercent());
+        var adminSummary = attendanceSummaries.getLearnerSummary(visible.getId(), month.atDay(1), month.atEndOfMonth());
+        assertEquals(new java.math.BigDecimal("50.00"), adminSummary.attendancePercentage());
+        assertEquals(1, adminSummary.lateDays());
+        assertEquals(1, adminSummary.absentDays());
+
+        authenticate(visible.getUser());
+        assertEquals(adminSummary.attendancePercentage(),
+                attendanceSummaries.getOwnSummary(month.atDay(1), month.atEndOfMonth()).attendancePercentage());
+
+        authenticate(trainer.getUser());
+        var report = reports.getMonthlyReport(month, batch.getId(), 0, 10);
+        var row = report.learners().content().getFirst();
+        assertEquals(new java.math.BigDecimal("75.00"), row.attendancePercentage());
+        assertEquals(row.attendancePercentage(), details.read(month, batch.getId(), visible.getId()).percentage());
+        var csv = new String(download(month, ReportExportFormat.CSV), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.contains("75.00") || csv.contains("75.0") || csv.contains(",75,"));
+        // Entire test rolls back, including the academy-wide policy change.
+    }
 }

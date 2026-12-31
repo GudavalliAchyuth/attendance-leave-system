@@ -88,9 +88,9 @@ export default function AttendanceSummary({
                   {' × 100 = '}{percentage.toFixed(2)}%.{' '}
                 </strong>
               )}
-              Present and late count as attended. Absences count toward the total.
-              Approved leave, holidays and non-working days are excluded.
-              A half-day of approved leave leaves half a day to count once marked.
+              Calculated using the academy's current attendance policy. Late credit, absence eligibility and
+              approved leave treatment are configurable. Holidays and non-working days are excluded.
+              The unapproved portion of a half-day leave still requires an attendance mark.
             </Typography>
 
             {!summary.calculationComplete && (

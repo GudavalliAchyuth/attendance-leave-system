@@ -7,6 +7,7 @@ import com.calibo.attendance.settings.entity.SystemSetting;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import com.calibo.attendance.attendance.service.AttendanceCalculationPolicy;
 import java.util.Objects;
 
 @Component
@@ -63,6 +64,16 @@ public class SystemSettingMapper {
             int attendanceWarningTarget
     ) {
 
+        return toApplicationSettings(timezone, correctionWindowDays, allowMultipleTrainers,
+                defaultWorkingDays, allowPastDateLeaveApplication, trainerApprovalEnabled,
+                notificationsEnabled, attendanceWarningTarget, AttendanceCalculationPolicy.BRD_DEFAULT);
+    }
+
+    public ApplicationSettingsResponse toApplicationSettings(
+            String timezone, int correctionWindowDays, boolean allowMultipleTrainers,
+            List<Integer> defaultWorkingDays, boolean allowPastDateLeaveApplication,
+            boolean trainerApprovalEnabled, boolean notificationsEnabled, int attendanceWarningTarget,
+            AttendanceCalculationPolicy attendanceCalculationPolicy) {
         return new ApplicationSettingsResponse(
                 timezone,
                 correctionWindowDays,
@@ -71,7 +82,8 @@ public class SystemSettingMapper {
                 allowPastDateLeaveApplication,
                 trainerApprovalEnabled,
                 notificationsEnabled,
-                attendanceWarningTarget
+                attendanceWarningTarget,
+                attendanceCalculationPolicy
         );
     }
 }
