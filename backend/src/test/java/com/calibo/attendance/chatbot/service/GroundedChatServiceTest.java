@@ -382,6 +382,24 @@ class GroundedChatServiceTest {
         verifyNoInteractions(executor);
     }
 
+    @Test void pendingAttendanceUsesOnlyTheOfficialResolvedDenominator() {
+        login(Role.LEARNER);
+        when(executor.execute(GET_MY_ATTENDANCE_SUMMARY, Map.of())).thenReturn(
+                Map.of("workingDays", 7, "approvedLeaveDays", 1, "pendingEquivalentDays", 5,
+                        "attendedDays", 1, "eligibleAttendanceDays", 1, "attendancePercentage", 100));
+        when(formatter.focusedMessage(eq(GET_MY_ATTENDANCE_SUMMARY), any(), anyString())).thenReturn("100%");
+        when(model.complete(anyString(), anyMap())).thenReturn(
+                Optional.of("Pending attendance is excluded until resolved."),
+                Optional.of("Eligible resolved days = 7 - 1 = 6 days."));
+        var direct = ask("What is my attendance percentage?").orElseThrow();
+        assertEquals("LLM", direct.answerSource());
+        assertTrue(direct.message().contains("provisional attendance is 100%"));
+        var why = ask("Why can my attendance show 100% when some days are still pending?").orElseThrow();
+        assertEquals("RULES", why.answerSource());
+        assertTrue(why.message().contains("1 attended out of 1 resolved"));
+        assertFalse(why.message().contains("6 days"));
+    }
+
     private static final String OVERVIEW = "Give me an academy overview with total learner, trainer and batch counts.";
 
     @Test void overviewAcceptsEquivalentPhrasingButRejectsSwappedCountsAndExtraClaims() {
