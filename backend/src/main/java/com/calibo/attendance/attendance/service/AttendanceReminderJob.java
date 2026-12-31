@@ -17,6 +17,9 @@ public class AttendanceReminderJob {
         this.watch = watch;
     }
 
+    // Run on the hour in India. The regular poll also catches same-day restarts.
+    // AttendanceWatch uses the academy clock and the queue enforces one summary per learner/day.
+    @Scheduled(cron = "0 0 17 * * *", zone = "Asia/Kolkata")
     @Scheduled(initialDelay = 15000, fixedDelay = 1800000)
     public void run() {
         watch.remind();

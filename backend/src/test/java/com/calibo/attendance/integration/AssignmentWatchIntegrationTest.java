@@ -103,11 +103,31 @@ class AssignmentWatchIntegrationTest {
                 first.learnerCode().equals(w.code()) && w.risk().level().equals("LOW")));
         var zone = settings.getTimezone();
         var evening = java.time.Clock.fixed(day.atTime(17, 0).atZone(zone).toInstant(), zone);
-        var job = new AttendanceWatch(db, em, summaries, auth, settings, notifications, evening, alerts);
+        var daily = org.mockito.Mockito.mock(com.calibo.attendance.auth.service.AlertMail.class);
+        org.mockito.Mockito.when(daily.dailyEnabled()).thenReturn(true);
+        var early = java.time.Clock.offset(evening, java.time.Duration.ofMinutes(-1));
+        new AttendanceWatch(db, em, summaries, auth, settings, notifications, early, daily).remind();
+        org.mockito.Mockito.verify(daily, org.mockito.Mockito.never()).daily(
+                org.mockito.Mockito.anyLong(), org.mockito.Mockito.any(), org.mockito.Mockito.anyString());
+        var job = new AttendanceWatch(db, em, summaries, auth, settings, notifications, evening, daily);
+        job.remind();
+        org.mockito.Mockito.verify(daily).daily(org.mockito.Mockito.eq(learner.getUser().getId()),
+                org.mockito.Mockito.eq(day), org.mockito.Mockito.argThat(s -> s.contains("Absent") && s.contains("0.00%")));
+        org.mockito.Mockito.verify(daily).daily(org.mockito.Mockito.eq(em.find(Learner.class,
+                resolved.getLast().learnerId()).getUser().getId()), org.mockito.Mockito.eq(day),
+                org.mockito.Mockito.argThat(s -> s.contains("Pending") && s.contains("Not available")));
+        org.mockito.Mockito.clearInvocations(daily);
+        db.update("insert into holidays(holiday_name, holiday_date, batch_id, created_by) values (?,?,?,?)",
+                "Day off", day, first.batchId(), admin.getId());
+        db.update("update batches set working_days=array[?]::smallint[] where id=?",
+                day.plusDays(1).getDayOfWeek().getValue(), resolved.getLast().batchId());
+        em.clear();
         job.remind();
         em.flush();
         job.remind();
         em.flush();
+        org.mockito.Mockito.verify(daily, org.mockito.Mockito.never()).daily(
+                org.mockito.Mockito.anyLong(), org.mockito.Mockito.any(), org.mockito.Mockito.anyString());
         for (Long recipient : List.of(trainer.getId(), learner.getUser().getId())) {
             assertEquals(1, db.queryForObject(
                     "select count(*) from notifications where user_id = ? and type = 'ATTENDANCE'",

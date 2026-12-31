@@ -1,0 +1,21 @@
+name: Daily attendance service readiness
+on:
+  schedule:
+    # 16:54 IST. The backend evaluates each learner's calendar at 17:00 IST.
+    - cron: '24 11 * * *'
+permissions: {}
+jobs:
+  readiness:
+    if: github.repository == 'GudavalliAchyuth/attendance-leave-system'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for the attendance service before the daily summary
+        run: |
+          for attempt in {1..12}; do
+            if curl -fsS --max-time 20 https://calibo-attendance-system.onrender.com/actuator/health | jq -e '.status == "UP"' >/dev/null; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
