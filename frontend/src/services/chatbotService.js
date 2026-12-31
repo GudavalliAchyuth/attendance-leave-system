@@ -17,7 +17,8 @@ export const chatbotService = {
     question,
     signal,
     previousTool = null,
-    previousApplicationId = null
+    previousApplicationId = null,
+    conversationId = null
   ) {
     const normalizedQuestion = question?.trim();
 
@@ -38,6 +39,8 @@ export const chatbotService = {
     const payload = {
       question: normalizedQuestion,
     };
+
+    if (conversationId) payload.conversationId = conversationId;
 
     // Previous conversation topic
 
@@ -65,6 +68,7 @@ export const chatbotService = {
       '/chatbot/chat',
       payload,
       {
+        timeout: 100000,
         signal,
       }
     );

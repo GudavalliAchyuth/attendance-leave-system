@@ -236,6 +236,8 @@ export default function ChatbotMessage({
             color="text.secondary"
           >
             {messageTime}
+            {message.answerSource === 'LLM' && ' · AI'}
+            {message.answerSource === 'RULES' && ' · Rules'}
           </Typography>
         </Stack>
 

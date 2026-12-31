@@ -641,7 +641,7 @@ void shouldHideNonexistentApplicationDetails() {
 
     @Test
     @SuppressWarnings("unchecked")
-    void liveOllamaAddsExplanationToChatbotResponse() throws Exception {
+    void ollamaGeneratesAnswerFromModuleReference() throws Exception {
         var llm = new ChatbotLlmService();
         boolean live = "true".equalsIgnoreCase(System.getenv("RUN_OLLAMA_TESTS"));
         org.springframework.test.util.ReflectionTestUtils.setField(llm, "provider", "ollama");
@@ -658,14 +658,11 @@ void shouldHideNonexistentApplicationDetails() {
             when(reply.body()).thenReturn("{\"message\":{\"content\":\"Attendance tracks class participation.\"}}");
             org.springframework.test.util.ReflectionTestUtils.setField(llm, "client", client);
         }
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
-        when(toolExecutor.execute(eq(ChatbotToolName.GET_AVAILABLE_MODULES), anyMap())).thenReturn(List.of(Map.of("moduleName", "Attendance", "description", "Tracks attendance")));
-        var result = service.processQuestion("Show available modules");
-        assertEquals("SUCCESS", result.get("status"));
-        var message = result.get("message").toString();
-        if (!live) assertTrue(message.contains("Attendance tracks class participation."));
-        assertTrue(message.contains("Attendance"));
-        assertTrue(message.contains("AI explanation:"));
+        var answer = llm.complete("Explain Attendance in one English sentence using the reference.",
+                Map.of("question", "What is Attendance?", "reference", "Attendance tracks class participation."));
+        assertTrue(answer.isPresent());
+        if (!live) assertEquals("Attendance tracks class participation.", answer.get());
+        assertTrue(answer.get().toLowerCase(java.util.Locale.ROOT).contains("attendance"));
     }
     @Test
     void llmRouteUsesFreshAuthorizedAttendance() {

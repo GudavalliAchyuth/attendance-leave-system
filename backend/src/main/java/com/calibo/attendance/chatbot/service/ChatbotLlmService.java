@@ -27,6 +27,34 @@ public class ChatbotLlmService {
     private boolean allowCloud;
     @Value("${CHATBOT_LLM_ALLOW_QUESTION_CLOUD:false}")
     private boolean allowQuestionCloud;
+    // The old cloud permissions only cover topic words. Full context needs separate consent.
+    @Value("${CHATBOT_LLM_ALLOW_CONTEXT_CLOUD:false}")
+    private boolean allowContextCloud;
+
+    boolean firstEnabled() {
+        return routingEnabled() && ("ollama".equalsIgnoreCase(provider) || allowContextCloud);
+    }
+
+    Optional<String> complete(String system, Map<String, ?> input) {
+        if (!firstEnabled()) return Optional.empty();
+        try {
+            String prompt = mapper.writeValueAsString(input);
+            if (input.get("facts") instanceof Map<?, ?> facts && !facts.isEmpty()
+                    && List.of().equals(input.get("reference")) && List.of().equals(input.get("history"))) {
+                prompt = "Question: " + mapper.writeValueAsString(input.get("question"))
+                        + "\nAuthorized facts for this question:\n" + mapper.writeValueAsString(facts);
+            }
+            if (prompt.length() > 48000) return Optional.empty();
+            return chat("ollama".equalsIgnoreCase(provider), system, prompt, false, input.get("availableTools") instanceof List<?> names ? names : List.of())
+                    .map(String::strip).filter(s -> !s.isEmpty() && s.length() <= 6000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception unavailable) {
+            // Do not log user prompts, provider bodies or credentials.
+        }
+        return Optional.empty();
+    }
+
     private static final int CLOUD_TIMEOUT_SECONDS = 6;
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
@@ -152,8 +180,28 @@ public class ChatbotLlmService {
 
     private Optional<String> chat(boolean local, String system, String prompt, boolean routing) throws Exception {
 
+        return chat(local, system, prompt, routing, List.of());
+    }
+
+    private Optional<String> chat(boolean local, String system, String prompt, boolean routing,
+            List<?> allowedTools) throws Exception {
+        boolean planning = !allowedTools.isEmpty();
         var body = new java.util.LinkedHashMap<String,Object>(Map.of("model", model, "stream", false, "messages",
                 List.of(Map.of("role", "system", "content", system), Map.of("role", "user", "content", prompt))));
+        if (!routing && firstEnabled()) {
+            body.put(local ? "options" : "max_tokens", local ? Map.of("num_predict", planning ? 100 : 450, "num_ctx", 8192, "temperature", 0) : 950);
+            if (!local) body.put("temperature", 0);
+        }
+        if (planning) {
+            var schema = Map.of("type", "object", "additionalProperties", false,
+                    "required", List.of("tools", "followUp"),
+                    "properties", Map.of("followUp", Map.of("type", "boolean"), "tools",
+                            Map.of("type", "array", "maxItems", 3, "items", Map.of("type", "string",
+                                    "enum", allowedTools))));
+            if (local) body.put("format", schema);
+            else body.put("response_format", Map.of("type","json_schema","json_schema",
+                    Map.of("name","chat_plan","strict",true,"schema",schema)));
+        }
         if (routing && !local) {
             body.put("max_tokens", 512);
             var labels = List.of("ROSTER","DAILY","MONTHLY","ATTENDANCE","LEAVE","HOLIDAYS",
@@ -171,7 +219,7 @@ public class ChatbotLlmService {
         String payload = mapper.writeValueAsString(body);
         URI uri = URI
                 .create(local ? "http://127.0.0.1:11434/api/chat" : "https://openrouter.ai/api/v1/chat/completions");
-        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 20 : CLOUD_TIMEOUT_SECONDS))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(local ? 45 : CLOUD_TIMEOUT_SECONDS))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         if (!local)
             builder.header("Authorization", "Bearer " + apiKey);
@@ -181,8 +229,12 @@ public class ChatbotLlmService {
         if (status < 200 || status >= 300)
             return Optional.empty();
         JsonNode root = mapper.readTree(response.body());
-        String output = (local ? root.path("message").path("content")
-                : root.path("choices").path(0).path("message").path("content")).asText("");
+        if (local && (!root.path("done").asBoolean(true) || "length".equals(root.path("done_reason").asText())))
+            return Optional.empty();
+        var content = local ? root.path("message").path("content")
+                : root.path("choices").path(0).path("message").path("content");
+        if (!content.isTextual() || root.hasNonNull("error")) return Optional.empty();
+        String output = content.textValue();
         if (!local) {
             var choice = root.path("choices").path(0);
             String finish = choice.path("finish_reason").asText("");

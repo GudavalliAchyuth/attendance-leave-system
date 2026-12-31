@@ -49,6 +49,7 @@ function createWelcomeMessage(role) {
 function createConversation(accountKey, role) {
   return {
     accountKey,
+    conversationId: globalThis.crypto?.randomUUID?.(),
     messages: [createWelcomeMessage(role)],
     input: '',
     isLoading: false,
@@ -364,7 +365,8 @@ export default function useChatbot({
             learnerFollowUp(text, conversation.messages.at(-1)),
             controller.signal,
             previousTool,
-            previousApplicationId
+            previousApplicationId,
+            conversation.conversationId
           );
 
         if (
@@ -385,6 +387,7 @@ export default function useChatbot({
               result?.status ||
               CHATBOT_STATUS.PROCESSING_ERROR,
 
+            answerSource: result?.answerSource,
             tool: result?.tool ?? null,
 
             data: result?.data ?? null,
@@ -454,6 +457,7 @@ export default function useChatbot({
       enabled,
       accountMatches,
       conversation.input,
+      conversation.conversationId,
       conversation.messages,
       updateConversation,
     ]
@@ -483,6 +487,7 @@ export default function useChatbot({
       createWelcomeMessage(role);
 
     updateConversation(() => ({
+      conversationId: globalThis.crypto?.randomUUID?.(),
       messages: [welcomeMessage],
       input: '',
       error: null,

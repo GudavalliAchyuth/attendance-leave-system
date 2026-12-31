@@ -1,22 +1,24 @@
-# Optional chatbot LLM integration
+# Attendance Assistant
 
-The existing rule path runs first. When it selects the knowledge fallback, an optional classifier can suggest one of a finite set of read-only tools. The backend registry and service authorization remain authoritative; a model cannot grant access.
+## How it answers
 
-Unsupported labels, provider errors or timeouts leave the rule-based fallback in place. Account-specific tool results are not sent to the model. Routing is limited: the model cannot run arbitrary queries, download files or modify records. Chat supports a scoped leave roster by learner code, application status and period. Document buttons reuse the authenticated download endpoint.
+In `LLM_FIRST` mode the assistant makes up to two model calls per question. General policy definitions can go straight to the model with role-visible references and no record reads. For other requests the planner receives the question, recent questions, selected tool names and the signed-in role's tool catalog. Its JSON can select up to three read-only tools. The server adds any missing mandatory evidence for recognized record questions and validates the entire plan before any live reads, derives arguments locally and uses the authenticated services for data access. The writer receives the current question, relevant history, up to four relevant entries ranked by title and content from the active common and role-specific entries from `chatbot_knowledge` and fresh facts. Simple record lookups omit the manual and send only the relevant facts. Attachment summaries exclude private reasons and file contents. The model generates the answer, including explanations and follow-ups.
 
-## Configuration
-The feature is disabled by default. Set environment variables before starting the backend; restart after changing them. A missing model, disabled provider, timeout, invalid response or provider error leaves the existing answer unchanged.
+The model cannot execute SQL, change records or create download controls. Document buttons come from authorized result rows. Clarifications, permission denials and data errors remain authoritative. A provider timeout, unavailable model, invalid plan or unusable completion invokes the existing rules. The response includes `answerSource` (LLM, RULES or SYSTEM). The chat shows AI or Rules alongside the time.
 
-For local use, set CHATBOT_LLM_PROVIDER=ollama and CHATBOT_LLM_MODEL to an installed Ollama model. The backend connects to http://127.0.0.1:11434/api/chat on its own host; Ollama must be running there. Local requests include the question and the general tool's reference text.
+Knowledge comes from the active database entries, including the modules and policies seeded in V11 and V12. Update those entries when workflows change. The model cannot see unrecorded business decisions or undocumented features. Two module-specific lookups are covered by the shared reference and platform updates. Verify important numbers against reports.
 
-For deployed use, set CHATBOT_LLM_PROVIDER=openrouter, CHATBOT_LLM_MODEL to an OpenRouter model ID, CHATBOT_LLM_ALLOW_CLOUD=true and OPENROUTER_API_KEY as a secret. Do not commit the key.
+## Setup
 
-Cloud explanations are limited to the available module list. Cloud question routing is separately disabled by default; setting CHATBOT_LLM_ALLOW_QUESTION_CLOUD=true alongside CHATBOT_LLM_ALLOW_CLOUD=true sends up to 30 allowlisted topic words to OpenRouter and its model provider. These words can still indicate user intent. Identifiers, dates and filters are processed locally. Review the data and provider terms before enabling it.
+- For Ollama set `CHATBOT_LLM_PROVIDER=ollama` and `CHATBOT_LLM_MODEL` to a model installed on the backend host with structured output support. The backend connects to `http://127.0.0.1:11434/api/chat`. Allow 45 seconds per request. The application client permits 100 seconds per turn.
+- For OpenRouter set `CHATBOT_LLM_PROVIDER=openrouter`, `CHATBOT_LLM_MODEL` to a structured-output model ID and `OPENROUTER_API_KEY` through the service's secret settings. Set `CHATBOT_LLM_ALLOW_CLOUD=true`, `CHATBOT_LLM_ALLOW_QUESTION_CLOUD=true` and `CHATBOT_LLM_ALLOW_CONTEXT_CLOUD=true` only after approving the data transfer. Each call has a six-second timeout. Check provider terms, retention and cost before enabling. Restart after configuration changes.
+- **Privacy** With full cloud context, the question, recent prompts, role, application knowledge and authorized facts can reach OpenRouter and its model provider. Facts may contain student names, identifiers, leave reasons and attendance information. File contents and login tokens are never needed. Keep the new flag off unless that transfer is authorized. Existing limited cloud settings retain their prior module explanations and optional topic-word routing. Provider defaults to none.
+- Each new browser conversation has a random ID. Account changes and Start new conversation replace it. The backend keys history by authenticated account, role and conversation. Each instance keeps at most 512 histories of four recent successful question contexts and tool lists. Entries become inaccessible after 15 idle minutes and are removed on read or eviction. Live results are fetched again. Restarting an instance clears memory. Multiple instances need sticky sessions for continuity.
 
-## Local live smoke test
+## Verification
 
-With Ollama running on the backend host and `qwen2.5-coder:3b` installed, run from the repository root in PowerShell:
+Run the normal Calibo CI suite with the provider disabled. GroundedChatServiceTest uses simulated completions, the real tool registry and synthetic role contexts. ChatbotLlmServiceTest covers provider failures. For a local model smoke test with Ollama installed, use the following from the repository root in PowerShell.
 
-`& { $r=$env:RUN_OLLAMA_TESTS; $m=$env:CHATBOT_LLM_MODEL; try { $env:RUN_OLLAMA_TESTS='true'; $env:CHATBOT_LLM_MODEL='qwen2.5-coder:3b'; mvn -f backend/pom.xml "-Dtest=ChatbotOrchestrationServiceTest#liveOllamaAddsExplanationToChatbotResponse" test } finally { $env:RUN_OLLAMA_TESTS=$r; $env:CHATBOT_LLM_MODEL=$m } }`
+`& { $r=$env:RUN_OLLAMA_TESTS; $m=$env:CHATBOT_LLM_MODEL; try { $env:RUN_OLLAMA_TESTS='true'; $env:CHATBOT_LLM_MODEL='qwen2.5-coder:3b'; mvn -f backend/pom.xml "-Dtest=ChatbotOrchestrationServiceTest#ollamaGeneratesAnswerFromModuleReference" test } finally { $env:RUN_OLLAMA_TESTS=$r; $env:CHATBOT_LLM_MODEL=$m } }`
 
-This opt-in test calls the real local model but mocks role and tool data; it does not test the browser, database, or full running application.
+This opt-in test calls the real local model with a synthetic reference; it does not test the browser, database, or full running application.
