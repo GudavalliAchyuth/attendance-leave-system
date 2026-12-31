@@ -452,6 +452,12 @@ public class ChatbotIntentService {
             );
         }
 
+        // Match read-only status questions, never an instruction to update a batch.
+        if (text.matches("(?:did|have|has|were|was|are|is) (?:the )?(?:new |latest |recent )?"
+                + "batch(?:es)? (?:get |been )?(?:updated|saved|added|created)")) {
+            return select(ChatbotToolName.GET_ACADEMY_OVERVIEW, Map.of("view", "recentBatches"));
+        }
+
         // Assigned batches
 
         if (containsAny(
@@ -593,7 +599,7 @@ public class ChatbotIntentService {
         );
     }
 
-    private ToolSelection reportSelection(ChatbotToolName tool, String question) {
+    ToolSelection reportSelection(ChatbotToolName tool, String question) {
         String text = question.toLowerCase(Locale.ROOT);
         var args = new java.util.LinkedHashMap<String, Object>();
         var batch = java.util.regex.Pattern.compile("\\bbatch[0-9]+\\b").matcher(text);

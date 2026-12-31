@@ -15,6 +15,21 @@ class ChatbotIntentServiceTest {
 
     private ChatbotIntentService service;
 
+    @ParameterizedTest
+    @ValueSource(strings = {"Did the new batches get updated?", "Have the latest batches been saved?",
+            "Was the new batch added?"})
+    void batchStatusUsesLiveRecords(String question) {
+        var selection = service.identifyIntent(question);
+        assertEquals(ChatbotToolName.GET_ACADEMY_OVERVIEW, selection.toolName());
+        assertEquals("recentBatches", selection.arguments().get("view"));
+    }
+
+    @Test
+    void countsAndEditInstructionsAreNotBatchStatusQuestions() {
+        assertTrue(service.identifyIntent("How many batches are there?").arguments().isEmpty());
+        assertFalse(service.identifyIntent("Update the new batches").arguments().containsKey("view"));
+    }
+
     @BeforeEach
     void setUp() {
 

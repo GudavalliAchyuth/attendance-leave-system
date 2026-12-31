@@ -819,4 +819,29 @@ void shouldNotRevealWhetherRestrictedApplicationExists()
                     || nonexistent.get("data").isNull()
     );
 }
+
+    @Test
+    void learnerDocumentRosterIsPersonal() throws Exception {
+        User owner = createUser(Role.LEARNER);
+        Long own = createLeaveForUser(owner);
+        createLeaveForUser(createUser(Role.LEARNER));
+        var response = send("POST", CHAT_PATH, Map.of("question","Show my leave documents"),token(owner));
+        assertEquals(200,response.statusCode(),response.body());
+        var result = json(response).get("data");
+        assertEquals("GET_LEAVE_ROSTER",result.get("tool").stringValue());
+        var rows = result.get("data").get("records");
+        assertEquals(1,rows.size());
+        assertEquals(own.longValue(),rows.get(0).get("applicationId").longValue());
+        assertFalse(rows.get(0).get("document").booleanValue());
+    }
+
+    @Test
+    void learnerCannotRequestAcademyLeaveRoster() throws Exception {
+        User user = createUser(Role.LEARNER);
+        var response = send("POST",CHAT_PATH,Map.of("question","Which learners took leave this month?"),token(user));
+        assertEquals(200,response.statusCode(),response.body());
+        var result = json(response).get("data");
+        assertEquals("ACCESS_DENIED",result.get("status").stringValue());
+        assertTrue(!result.has("data") || result.get("data").isNull());
+    }
 }

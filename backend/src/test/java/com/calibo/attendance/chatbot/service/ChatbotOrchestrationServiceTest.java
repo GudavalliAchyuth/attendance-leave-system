@@ -1,4 +1,3 @@
-
 package com.calibo.attendance.chatbot.service;
 
 import com.calibo.attendance.chatbot.tools.ChatbotToolName;
@@ -640,4 +639,126 @@ void shouldHideNonexistentApplicationDetails() {
         assertTrue(result.get("message").toString().startsWith("Attendance report for 2026-12 \u2014 Java Full Stack Batch"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void liveOllamaAddsExplanationToChatbotResponse() throws Exception {
+        var llm = new ChatbotLlmService();
+        boolean live = "true".equalsIgnoreCase(System.getenv("RUN_OLLAMA_TESTS"));
+        org.springframework.test.util.ReflectionTestUtils.setField(llm, "provider", "ollama");
+        org.springframework.test.util.ReflectionTestUtils.setField(llm, "model",
+                live ? System.getenv("CHATBOT_LLM_MODEL") : "test-model");
+        // Exercise the real request and parsing code in CI without requiring a local model server.
+        if (!live) {
+            var client = mock(java.net.http.HttpClient.class);
+            java.net.http.HttpResponse<String> reply = mock(java.net.http.HttpResponse.class);
+            when(client.send(any(java.net.http.HttpRequest.class),
+                    org.mockito.ArgumentMatchers.<java.net.http.HttpResponse.BodyHandler<String>>any()))
+                    .thenReturn(reply);
+            when(reply.statusCode()).thenReturn(200);
+            when(reply.body()).thenReturn("{\"message\":{\"content\":\"Attendance tracks class participation.\"}}");
+            org.springframework.test.util.ReflectionTestUtils.setField(llm, "client", client);
+        }
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_AVAILABLE_MODULES), anyMap())).thenReturn(List.of(Map.of("moduleName", "Attendance", "description", "Tracks attendance")));
+        var result = service.processQuestion("Show available modules");
+        assertEquals("SUCCESS", result.get("status"));
+        var message = result.get("message").toString();
+        if (!live) assertTrue(message.contains("Attendance tracks class participation."));
+        assertTrue(message.contains("Attendance"));
+        assertTrue(message.contains("AI explanation:"));
+    }
+    @Test
+    void llmRouteUsesFreshAuthorizedAttendance() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.of(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY), anyMap())).thenReturn(
+                Map.of("available", true, "attendancePercentage", 92.5, "presentDays", 37, "workingDays", 40),
+                Map.of("available", true, "attendancePercentage", 80.0, "presentDays", 32, "workingDays", 40));
+                var first = service.processQuestion("xyzzy");
+                var second = service.processQuestion("xyzzy");
+                assertEquals("SUCCESS", first.get("status"));
+                assertTrue(first.get("message").toString().contains("92.5%"));
+                assertTrue(second.get("message").toString().contains("80.0%"));
+                verify(toolRegistry, times(2)).isAllowed(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY);
+                verify(toolExecutor, times(2)).execute(eq(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY), anyMap());
+        }
+@Test
+void llmRouteStillRequiresRolePermission() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.of(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY));
+        when(toolRegistry.isAllowed(ChatbotToolName.GET_MY_ATTENDANCE_SUMMARY)).thenReturn(false);
+        var result = service.processQuestion("xyzzy");
+        assertEquals("ACCESS_DENIED", result.get("status"));
+        verifyNoInteractions(toolExecutor);
+}
+@Test
+void fallsBackToRulesWhenLlmHasNoRoute() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenReturn(java.util.Optional.empty());
+        when(toolExecutor.execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap())).thenReturn(Map.of());
+        service.processQuestion("xyzzy");
+        verify(toolExecutor).execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap());
+}
+
+@Test
+void dashboardShowsAttendanceLeaveCount() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.ADMIN);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_DASHBOARD), anyMap()))
+                        .thenReturn(Map.of("available", true, "todayOnLeave", 3));
+        var result = service.processQuestion("show my dashboard");
+        assertEquals("SUCCESS", result.get("status"));
+        assertTrue(result.get("message").toString().contains("On leave today (attendance):** 3"));
+        verify(toolRegistry).isAllowed(ChatbotToolName.GET_MY_DASHBOARD);
+}
+
+    @Test void combinedQuestionsUseFreshAuthorizedRecordsWithoutAI() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_TODAY_ATTENDANCE), anyMap()))
+                .thenReturn(Map.of("lateDays", 1), Map.of("presentDays", 1));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_MY_LEAVE_BALANCE), anyMap()))
+                .thenReturn(Map.of("totalApprovedLeave", 2));
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_UPCOMING_HOLIDAYS), anyMap()))
+                .thenReturn(Map.of("holidayCount", 1, "distinctDates", 1, "records", List.of()));
+        String question = "Show my attendance today, leave balance and upcoming holidays?";
+        String first = service.processQuestion(question).get("message").toString();
+        assertTrue(first.contains("Late") && first.contains("Approved leave days") && first.contains("Holiday entries: 1"), first);
+        assertTrue(service.processQuestion(question).get("message").toString().contains("Present"));
+        verifyNoInteractions(llm);
+    }
+
+    @Test void combinedRequestsCheckAllPermissionsBeforeReading() {
+        when(toolRegistry.isAllowed(ChatbotToolName.GET_MY_LEAVE_BALANCE)).thenReturn(false);
+        assertEquals("ACCESS_DENIED", service.processQuestion("My attendance today and leave balance").get("status"));
+        verifyNoInteractions(toolExecutor);
+    }
+
+    @Test void failedLookupIsNeverAnEmptyResult() {
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_TODAY_ATTENDANCE), anyMap()))
+                .thenThrow(new IllegalStateException("private database details"));
+        var result = service.processQuestion("Was I late today?");
+        assertEquals("PROCESSING_ERROR", result.get("status"));
+        assertFalse(result.toString().contains("private database details"));
+    }
+
+    @Test void providerExceptionPreservesRuleBasedAnswer() {
+        var llm = mock(ChatbotLlmService.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "llmService", llm);
+        when(llm.route("xyzzy")).thenThrow(new IllegalStateException());
+        when(llm.improve(any(), anyString(), anyString())).thenThrow(new IllegalStateException());
+        when(toolExecutor.execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap())).thenReturn(Map.of());
+        assertEquals("SUCCESS", service.processQuestion("xyzzy").get("status"));
+        verify(toolExecutor).execute(eq(ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE), anyMap());
+    }
+
+    @Test void trainerLeaveRosterDistinguishesUnavailableDownloads() {
+        when(accountContextService.getCurrentRole()).thenReturn(Role.TRAINER);
+        when(toolExecutor.execute(eq(ChatbotToolName.GET_LEAVE_ROSTER), anyMap()))
+                .thenReturn(Map.of("summary", "Today", "records", List.of(Map.of("learner", "Example", "document", false))));
+        var result = service.processQuestion("List students on leave today");
+        assertTrue(result.get("message").toString().contains("No document available to download"));
+    }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 
 import {
   Box,
@@ -30,18 +30,6 @@ export default function ChatbotInput({
   onCancel,
 }) {
   const inputRef = useRef(null);
-  const wasLoading = useRef(false);
-
-  useEffect(() => {
-    if (wasLoading.current && !isLoading && !disabled) {
-      const active = document.activeElement;
-      if (active === document.body || active === inputRef.current || active?.closest?.('[aria-label="Attendance Assistant"]')) {
-        inputRef.current?.focus({ preventScroll: true });
-      }
-    }
-    wasLoading.current = isLoading;
-  }, [isLoading, disabled]);
-
   const remainingCharacters =
     CHATBOT_CONFIG.MAX_QUESTION_LENGTH -
     input.length;
@@ -61,6 +49,7 @@ export default function ChatbotInput({
       return;
     }
 
+    inputRef.current?.focus({ preventScroll: true });
     onSend?.(input);
   }
 
@@ -113,13 +102,15 @@ export default function ChatbotInput({
           size="small"
           placeholder="Ask me a question..."
           value={input}
-          disabled={disabled || isLoading}
+          inputRef={inputRef}
+          disabled={disabled}
           onChange={(event) =>
             setInput?.(event.target.value)
           }
           onKeyDown={handleKeyDown}
           slotProps={{
             htmlInput: {
+              readOnly: isLoading,
               maxLength:
                 CHATBOT_CONFIG.MAX_QUESTION_LENGTH,
               'aria-label': 'Chatbot question',

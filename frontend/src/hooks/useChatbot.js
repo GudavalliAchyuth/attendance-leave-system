@@ -5,6 +5,7 @@ import {
   useRef,
 } from 'react';
 
+import { learnerFollowUp } from './learnerFollowUp';
 import chatbotService from '@/services/chatbotService';
 
 import {
@@ -64,6 +65,7 @@ function createConversation(accountKey, role) {
 
 function getPreviousContext(messages) {
   const last = messages.at(-1);
+  if (last?.tool === "GET_LEARNER_DETAILS") return { previousTool: null, previousApplicationId: null };
   const empty = { previousTool: null, previousApplicationId: null };
 
   if (last?.role !== CHATBOT_MESSAGE_ROLE.ASSISTANT ||
@@ -359,7 +361,7 @@ export default function useChatbot({
       try {
         const result =
           await chatbotService.sendMessage(
-            text,
+            learnerFollowUp(text, conversation.messages.at(-1)),
             controller.signal,
             previousTool,
             previousApplicationId

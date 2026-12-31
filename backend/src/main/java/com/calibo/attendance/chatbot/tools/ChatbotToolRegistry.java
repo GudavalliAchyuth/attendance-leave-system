@@ -28,6 +28,8 @@ public class ChatbotToolRegistry {
     ) {}
 
     private static final List<ToolDefinition> TOOLS = List.of(
+            new ToolDefinition(ChatbotToolName.GET_LEARNER_DETAILS, "Monthly attendance and leave by exact name or code.", "question"),
+            new ToolDefinition(ChatbotToolName.GET_LEAVE_ROSTER, "Leave records and distinct applicants in your authorized scope.", "question"),
             new ToolDefinition(ChatbotToolName.GET_DAILY_REPORT, "Current daily academy or assigned batch report.", null),
             new ToolDefinition(ChatbotToolName.GET_MONTHLY_REPORT, "Current monthly academy or assigned batch report.", null),
             new ToolDefinition(ChatbotToolName.GET_MY_REPORT, "Your current monthly personal report.", null),
@@ -77,7 +79,7 @@ public class ChatbotToolRegistry {
             new ToolDefinition(ChatbotToolName.GET_APPLICABLE_POLICIES, "Retrieve current applicable attendance and leave settings.", null),
             new ToolDefinition(ChatbotToolName.GET_ASSIGNED_LEARNERS, "Retrieve today's assigned learner rosters.", null),
             new ToolDefinition(ChatbotToolName.GET_MY_CALENDAR, "Retrieve your current month calendar.", null),
-            new ToolDefinition(ChatbotToolName.GET_UPCOMING_HOLIDAYS, "Retrieve global and applicable upcoming holidays for 30 days.", null),
+            new ToolDefinition(ChatbotToolName.GET_UPCOMING_HOLIDAYS, "Retrieve applicable holiday entries and dates. Defaults to 30 days.", "question"),
             new ToolDefinition(ChatbotToolName.GET_MY_PROFILE, "Retrieve your own profile.", null),
             new ToolDefinition(ChatbotToolName.GET_MY_ATTENDANCE_HISTORY, "Retrieve your current month attendance records.", null),
             new ToolDefinition(ChatbotToolName.GET_MY_TRAINERS, "Retrieve current trainers for your assigned batch.", null),
@@ -163,6 +165,7 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> COMMON_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_LEAVE_ROSTER,
                     ChatbotToolName.SEARCH_PLATFORM_KNOWLEDGE,
                     ChatbotToolName.GET_AVAILABLE_MODULES,
                     ChatbotToolName.GET_MODULE_KNOWLEDGE,
@@ -183,6 +186,7 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> ADMIN_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_LEARNER_DETAILS,
                     ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
                     ChatbotToolName.GET_DAILY_REPORT,
                     ChatbotToolName.GET_MONTHLY_REPORT,
@@ -198,6 +202,7 @@ public class ChatbotToolRegistry {
 
     private static final Set<ChatbotToolName> TRAINER_TOOLS =
             Set.copyOf(EnumSet.of(
+                    ChatbotToolName.GET_LEARNER_DETAILS,
                     ChatbotToolName.GET_SCOPED_LEAVE_COUNT,
                     ChatbotToolName.GET_DAILY_REPORT,
                     ChatbotToolName.GET_MONTHLY_REPORT,

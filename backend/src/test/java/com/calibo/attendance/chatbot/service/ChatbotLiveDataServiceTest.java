@@ -160,10 +160,20 @@ class ChatbotLiveDataServiceTest {
 
     @Test
     void shouldExposeOnlyAllowedApplicationFields() {
+        checkApplicationProjection(false);
+    }
+
+    @Test
+    void shouldExposeOnlyAllowedFieldsWithDocument() {
+        checkApplicationProjection(true);
+    }
+
+    private void checkApplicationProjection(boolean available) {
 
         LeaveResponse application =
                 mock(LeaveResponse.class);
 
+        when(application.supportingDocumentAvailable()).thenReturn(available);
         when(application.id()).thenReturn(25L);
 
         when(leaveService.getLeave(25L))
@@ -180,6 +190,7 @@ class ChatbotLiveDataServiceTest {
         assertEquals(
                 Set.of(
                         "applicationId",
+                        "document",
                         "leaveType",
                         "fromDate",
                         "toDate",
@@ -192,6 +203,7 @@ class ChatbotLiveDataServiceTest {
                 record.keySet()
         );
 
+        assertEquals(Boolean.valueOf(available), record.get("document"));
         assertNull(record.get("reviewedAt"));
         assertNull(record.get("reviewRemarks"));
 

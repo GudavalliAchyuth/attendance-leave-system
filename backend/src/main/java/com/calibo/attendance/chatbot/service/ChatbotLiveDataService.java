@@ -130,7 +130,7 @@ public class ChatbotLiveDataService {
     }
 
     private Map<String, Object> dailyProjection(com.calibo.attendance.report.dto.DailyReportResponse r) {
-        return data("period", r.reportDate(), "batch", r.batchName(), "presentDays", r.presentCount(),
+        return data("period", r.reportDate(), "eligibleLearners",r.totalEligibleLearners(),"halfDayLeaveCount",r.halfDayLeaveCount(),"batch", r.batchName(), "presentDays", r.presentCount(),
                 "absentDays", r.absentCount(), "lateDays", r.lateCount(), "approvedLeaveDays", r.onLeaveCount(),
                 "pendingDays", r.pendingCount(), "attendancePercentage", r.attendancePercentage(),
                 "calculationComplete", r.calculationComplete());
@@ -482,6 +482,7 @@ public class ChatbotLiveDataService {
 
                 "applicationId",
                 application.id(),
+                "document", application.supportingDocumentAvailable(),
 
                 "leaveType",
                 application.leaveType(),
@@ -553,10 +554,46 @@ public class ChatbotLiveDataService {
                 "future", day.futureDate(), "attendance", day.attendanceStatus(), "leave", day.leaveStatus())).toList());
     }
 
-    public Map<String, Object> getUpcomingHolidays() {
+    public Map<String,Object> leaveRoster(String question) {
+        var role = authorizationService.getCurrentUser().role();
+        var window = ChatWindow.parse(question.replaceAll("(?i)page [0-9]+",""), settingsReader.today(), false);
+        String q = question.toLowerCase(java.util.Locale.ROOT).replaceAll("\\bcanceled\\b","cancelled");
+        if (q.matches("(?s).*\\b(not|except|excluding|batch\\w*|reviewed)\\b.*"))
+            throw new IllegalArgumentException();
+        if (window.start() == null && (q.contains("is on leave") || q.contains("are on leave")))
+            window = new ChatWindow(settingsReader.today(),settingsReader.today());
+        var statuses = java.util.Arrays.stream(com.calibo.attendance.common.enums.LeaveStatus.values())
+                .filter(s -> q.matches("(?s).*\\b"+s.name().toLowerCase(java.util.Locale.ROOT)+"\\b.*")).toList();
+        if (statuses.size() > 1) throw new IllegalArgumentException();
+        var status = statuses.isEmpty() ? (q.contains("on leave") ?
+                com.calibo.attendance.common.enums.LeaveStatus.APPROVED : null) : statuses.getFirst();
+        var codes = java.util.regex.Pattern.compile("\\blrn\\d+\\b").matcher(q);
+        String code = codes.find() ? codes.group() : null;
+        if (code != null && (role == Role.LEARNER || codes.find())) throw new IllegalArgumentException();
+        var pageMatch = java.util.regex.Pattern.compile("\\bpage (\\d+)\\b").matcher(q);
+        int page = pageMatch.find() ? Integer.parseInt(pageMatch.group(1)) : 1;
+        if (page < 1 || page > 250) throw new IllegalArgumentException();
+        boolean submitted = q.contains("submitted") || (q.contains("applied") && !q.contains("leave for "));
+        var result = leaveService.chatLeaves(window.start(),window.end(),status,code,page,submitted);
+        long people = result.learners();
+        var rows = result.rows().stream().map(a -> data(
+                "learner",a.learner().fullName(),"code",a.learner().learnerCode(),"from",a.fromDate(),
+                "to",a.toDate(),"type",a.leaveType(),"reason",q.matches("(?s).*\\breasons?\\b.*") ? a.reason() : null,"status",a.status(),"applicationId",a.id(),
+                "document",a.supportingDocumentAvailable() && leaveService.canDownloadForChat(a.id()))).toList();
+        String summary = (submitted ? "Applications submitted during " : "Leave dates overlapping ") + window + " | " + (status == null ? "all statuses" : status)
+                + " | " + (code == null ? "all learners in your scope" : code)
+                + "\nApplications: " + result.applications() + " | Distinct learners: " + people
+                + "\nPage " + page + (result.applications()>page*20 ? " (repeat with page " + (page+1) + " for more)" : "");
+        return data("summary",summary,"records",rows);
+    }
+
+    public Map<String, Object> getUpcomingHolidays() { return holidays(""); }
+
+    public Map<String, Object> holidays(String question) {
         authorizationService.requirePermission(Permission.HOLIDAY_READ);
-        var today = settingsReader.today();
-        var end = today.plusDays(29);
+        var range = ChatWindow.parse(question,settingsReader.today(),true);
+        var today = range.start();
+        var end = range.end();
         var holidays = new java.util.LinkedHashMap<Long, com.calibo.attendance.holiday.dto.HolidayResponse>();
         holidayService.getCalendar(null, today, end).holidays().forEach(h -> holidays.put(h.id(), h));
         boolean admin = authorizationService.getCurrentUser().role() == Role.ADMIN;
@@ -574,6 +611,8 @@ public class ChatbotLiveDataService {
             }
         }
         return data("fromDate", today, "toDate", end, "scope", admin ? "All academy holidays" : "Global and current assigned batches",
+                "holidayCount", holidays.size(),
+                "distinctDates", holidays.values().stream().map(h->h.holidayDate()).distinct().count(),
                 "records", holidays.values().stream().sorted(java.util.Comparator.comparing(com.calibo.attendance.holiday.dto.HolidayResponse::holidayDate))
                 .map(h -> data("date", h.holidayDate(), "name", h.holidayName(),
                         "scope", h.globalHoliday() ? "Global" : h.batch().batchName())).toList());
@@ -648,6 +687,19 @@ public class ChatbotLiveDataService {
     // =========================================
     // Academy overview
     // =========================================
+
+    public Map<String, Object> getRecentBatches() {
+        authorizationService.requireAdmin();
+        // BatchService enforces BATCH_READ and returns newest IDs first.
+        var page = batchService.getBatches(null, null, 0, 5);
+        var rows = page.getContent().stream().map(batch -> data(
+                "batchCode", batch.batchCode(),
+                "batchName", batch.batchName(),
+                "createdAt", batch.createdAt(),
+                "updatedAt", batch.updatedAt()
+        )).toList();
+        return data("recentBatches", rows, "totalBatches", page.getTotalElements());
+    }
 
     public Map<String, Object> getAcademyOverview() {
 
@@ -852,4 +904,50 @@ public class ChatbotLiveDataService {
 
         return result;
     }
+
+    public Map<String,Object> learnerDetails(String question) {
+        authorizationService.requireAdminOrTrainer();
+        var query = LearnerQuestion.parse(question,settingsReader.today());
+        var rows = query.attendance() ? monthlyReports.chatLearnerRows(query.month(),query.target())
+                : List.<com.calibo.attendance.report.dto.LearnerReportRow>of();
+        var people = query.leave() ? leaveService.chatPeople(query.target())
+                : List.<LeaveService.ChatPerson>of();
+        var ids = new java.util.HashSet<Long>();
+        people.forEach(p -> ids.add(p.id()));
+        rows.forEach(r -> ids.add(r.learner().id()));
+        if (ids.size()>1) return data("clarify",true,"summary","More than one learner matches. Repeat the question using a learner code.");
+        if (ids.isEmpty() || (query.leave() && people.isEmpty()) || (query.attendance() && rows.isEmpty()))
+            return data("missing",true,"summary","No matching learner in your authorized records for this request. Check the full name, code or month.");
+        String code = people.isEmpty() ? rows.getFirst().learner().learnerCode() : people.getFirst().code();
+        String name = people.isEmpty() ? rows.getFirst().learner().fullName() : people.getFirst().name();
+        var summary = new StringBuilder(name).append(" (").append(code).append(") | ").append(query.month());
+        for (var row:rows) {
+            summary.append("\n").append(row.batch().batchCode()).append(" | Attendance ")
+                .append(row.attendancePercentage()==null ? "N/A" : row.attendancePercentage()+"%")
+                .append(" | Present ").append(row.presentDays()).append(" | Absent ").append(row.absentDays())
+                .append(" | Late ").append(row.lateDays()).append(" | Pending ").append(row.pendingDays())
+                .append(" | Approved leave days ").append(row.approvedLeaveDays());
+            if (!row.calculationComplete()) summary.append(" (provisional)");
+        }
+        var records = new java.util.ArrayList<Map<String,Object>>();
+        if (query.leave()) {
+            var status = query.status()==null ? null : com.calibo.attendance.common.enums.LeaveStatus.valueOf(query.status());
+            var result=leaveService.chatLeaves(query.month().atDay(1),query.month().atEndOfMonth(),status,
+                    code.toLowerCase(java.util.Locale.ROOT),1,false);
+            summary.append("\nLeave applications overlapping selected month (").append(status==null?"all statuses":status)
+                    .append(") ").append(result.applications());
+            if (result.applications()>20) summary.append(" | Showing latest 20. See Leave Management for more.");
+            for (var a:result.rows()) {
+                if (!people.getFirst().id().equals(a.learner().id())) throw new ForbiddenException("Learner mismatch");
+                records.add(data("applicationId",a.id(),"learner",name,"code",code,"from",a.fromDate(),"to",a.toDate(),
+                        "type",a.leaveType(),"status",a.status(),"reason",query.reasons()?a.reason():null,
+                        "document",a.supportingDocumentAvailable() && leaveService.canDownloadForChat(a.id())));
+            }
+        }
+        return data("summary",summary.toString(),"records",records,"learnerCode",code,"month",query.month().toString(),
+                "topic",query.attendance() ? (query.leave()?"attendance and leave":"attendance") :
+                    (query.status()==null?"leave":query.status()+" leave"));
+    }
+
+
 }
