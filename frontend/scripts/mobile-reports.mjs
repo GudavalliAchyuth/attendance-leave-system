@@ -20,7 +20,7 @@ window.showReport = type => {
     learners: { totalElements: type === 'BATCH' ? 25 : 1, content: [
       { learner: { id: 1, fullName: 'LongLearnerNameWithoutAnySpacesForTesting' }, attendancePercentage: 75 },
     ] } };
-  const root = window.root ??= createRoot(document.getElementById('root'));
+  const root = window.reportRoot ??= createRoot(document.getElementById('root'));
   root.render(h(ThemeProvider, { theme }, h(CssBaseline), h('main', { key: type, id: type, style: { padding: 16 } },
     h(Cards, { reportType: type, report }))));
 };
