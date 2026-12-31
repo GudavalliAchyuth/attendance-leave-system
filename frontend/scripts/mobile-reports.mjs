@@ -1,6 +1,9 @@
 // Run from frontend with Playwright and its browsers installed. No API or login needed.
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
+import { build, preview } from 'vite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium, webkit } from 'playwright';
 
 const fixture = `
@@ -26,7 +29,9 @@ window.showReport = type => {
 };
 `;
 
-const server = await createServer({
+const outDir = await mkdtemp(join(tmpdir(), 'mobile-reports-'));
+await build({
+  build: { outDir, emptyOutDir: false },
   plugins: [{
     name: 'report-fixture',
     enforce: 'pre',
@@ -34,17 +39,16 @@ const server = await createServer({
       if (id.endsWith('/src/main.jsx')) return fixture;
     },
   }],
-  server: { host: '127.0.0.1', port: 5198, proxy: {}, hmr: false },
 });
-await server.listen();
+const server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port: 5198 } });
 try {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch();
     try {
       const page = await browser.newPage({ isMobile: true, hasTouch: true, viewport: { width: 320, height: 800 } });
-      page.setDefaultTimeout(12000);
+      page.setDefaultTimeout(20000);
       page.on('pageerror', error => console.error(error));
-      await page.route('**/api/**', route => route.fulfill({ json: { data: { warningTarget: 75 } } }));
+      await page.route(server.resolvedUrls.local[0] + 'api/**', route => route.fulfill({ json: { data: { warningTarget: 75 } } }));
       await page.goto(server.resolvedUrls.local[0]);
       for (const type of ['DAILY', 'MONTHLY', 'BATCH', 'INDIVIDUAL']) {
         await page.waitForFunction(() => typeof window.showReport === 'function');
@@ -80,4 +84,5 @@ try {
   }
 } finally {
   await server.close();
+  await rm(outDir, { recursive: true });
 }
