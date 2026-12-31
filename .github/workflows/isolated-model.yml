@@ -1,0 +1,87 @@
+name: Isolated Calibo model smoke 4
+on:
+  push:
+    branches: [verify/assistant-grounding-4]
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: Maven regression with PostgreSQL 17
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Prepare Maven and resolve dependencies
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          maven_dir="$RUNNER_TEMP/calibo-maven"
+          mkdir -p "$maven_dir"
+          docker run --rm --network none --entrypoint tar maven:3.10.2-eclipse-temurin-21@sha256:3bce97b722c0337326c80e8ffa3661190fe4dfb9c66a44dd17b95ab1d7ce1712 \
+            -C /usr/share/maven -cf - . | tar -xf - -C "$maven_dir"
+          "$maven_dir/bin/mvn" --version
+          echo "$maven_dir/bin" >> "$GITHUB_PATH"
+          log="$RUNNER_TEMP/calibo-maven-resolution.log"
+          for attempt in 1 2 3; do
+            if "$maven_dir/bin/mvn" -B -ntp -U dependency:go-offline > "$log" 2>&1; then
+              cat "$log"
+              break
+            fi
+            cat "$log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eiq '429|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|Connection reset|Read timed out|Connect timed out' "$log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 30))"
+          done
+      - name: Start an isolated model with synthetic data only
+        run: |
+          docker run -d --rm --name model -p 127.0.0.1:11434:11434 ollama/ollama:0.11.10
+          for attempt in {1..30}; do
+            if docker exec model ollama list; then break; fi
+            sleep 2
+          done
+          docker exec model ollama pull qwen2.5:1.5b >/dev/null 2>&1 || { docker logs model 2>&1 | tail -10; exit 1; }
+      - name: Run tests against an isolated database
+        working-directory: backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          rootpw=$(openssl rand -hex 32)
+          pw=$(openssl rand -hex 32)
+          key=$(openssl rand -base64 32)
+          for value in "$rootpw" "$pw" "$key"; do echo "::add-mask::$value"; done
+          image=postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+          db=$(POSTGRES_PASSWORD="$rootpw" docker run -d --rm -e POSTGRES_PASSWORD \
+            -p 127.0.0.1:5432:5432 "$image")
+          trap 'docker rm -f -v "$db" >/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -q -h 127.0.0.1 -U postgres; then break; fi
+            sleep 2
+          done
+          docker exec "$db" pg_isready -h 127.0.0.1 -U postgres
+          APP_PASSWORD="$pw" docker exec -i -e APP_PASSWORD "$db" psql -X -U postgres -v ON_ERROR_STOP=1 <<'SQL'
+          \getenv pw APP_PASSWORD
+          CREATE ROLE attendance_app LOGIN PASSWORD :'pw' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE attendance_test_db OWNER attendance_app;
+          SQL
+          url=jdbc:postgresql://127.0.0.1:5432/attendance_test_db
+          export SPRING_PROFILES_ACTIVE=test TEST_DB_URL="$url" DB_URL="$url"
+          export SPRING_DATASOURCE_URL="$url" SPRING_FLYWAY_URL="$url"
+          export TEST_DB_USERNAME=attendance_app DB_USERNAME=attendance_app
+          export SPRING_DATASOURCE_USERNAME=attendance_app SPRING_FLYWAY_USER=attendance_app
+          export TEST_DB_PASSWORD="$pw" DB_PASSWORD="$pw"
+          export SPRING_FLYWAY_PASSWORD="$pw" SPRING_DATASOURCE_PASSWORD="$pw"
+          export JWT_SECRET="$key" APP_SECURITY_JWT_SECRET="$key"
+          export JWT_ISSUER=calibo-attendance JWT_AUDIENCE=calibo-attendance-api JWT_ACCESS_TOKEN_EXPIRATION=15m
+          trap 'docker logs model 2>&1 | grep "POST.*api/chat" | tail -25; docker rm -f -v "$db" model >/dev/null || true' EXIT
+          export CHATBOT_LLM_PROVIDER=ollama CHATBOT_LLM_MODEL=qwen2.5:1.5b
+          "$RUNNER_TEMP/calibo-maven/bin/mvn" -B -ntp -Dtest=ChatbotApiSecurityIntegrationTest#isolatedRoleSmoke test
