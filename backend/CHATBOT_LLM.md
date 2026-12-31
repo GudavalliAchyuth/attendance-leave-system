@@ -15,6 +15,12 @@ Knowledge comes from the active database entries, including the modules and poli
 - **Privacy** With full cloud context, the question, recent prompts, role, application knowledge and authorized facts can reach OpenRouter and its model provider. Facts may contain student names, identifiers, leave reasons and attendance information. File contents and login tokens are never needed. Keep the new flag off unless that transfer is authorized. Existing limited cloud settings retain their prior module explanations and optional topic-word routing. Provider defaults to none.
 - Each new browser conversation has a random ID. Account changes and Start new conversation replace it. The backend keys history by authenticated account, role and conversation. Each instance keeps at most 512 histories of four recent successful question contexts and tool lists. Entries become inaccessible after 15 idle minutes and are removed on read or eviction. Live results are fetched again. Restarting an instance clears memory. Multiple instances need sticky sessions for continuity.
 
+## Diagnosing fallback
+
+For short restatements, the service reuses the last scoped question and tool selection, rechecks permissions and reads fresh facts. A failed grounded turn clears that conversation's previous topic. The direct unread-count question and pending-day percentage example can return a Rules answer if generation or validation fails. Successful replies from either path preserve the topic for the next restatement.
+
+Check the backend logs for model stage (plan or answer), outcome, elapsed milliseconds, provider HTTP errors, read time and validation status. A received response can still fail validation. Direct routes skip planning. These diagnostics omit prompts, credentials, records and response bodies. The six-second cloud deadline applies per call. Measure the affected stage before changing it.
+
 ## Verification
 
 Run the normal Calibo CI suite with the provider disabled. GroundedChatServiceTest uses simulated completions, the real tool registry and synthetic role contexts. ChatbotLlmServiceTest covers provider failures. For a local model smoke test with Ollama installed, use the following from the repository root in PowerShell.

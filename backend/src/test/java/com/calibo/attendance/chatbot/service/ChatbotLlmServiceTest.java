@@ -156,5 +156,6 @@ class ChatbotLlmServiceTest {
         var input = java.util.Map.of("question", "What does pending mean?");
         for (int i = 0; i < 5; i++) assertTrue(service.complete("Answer", input).isEmpty());
         assertEquals("Complete answer", service.complete("Answer", input).orElseThrow());
+        verify(response, times(3)).body(); // Never inspect the two HTTP error bodies.
     }
 }
