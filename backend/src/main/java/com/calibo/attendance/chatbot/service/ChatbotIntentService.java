@@ -14,6 +14,12 @@ public class ChatbotIntentService {
             Map<String, Object> arguments
     ) {}
 
+    static boolean isAssignedLearnerCount(String question) {
+        return question.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").matches(
+                "(?:how many assigned learners do i have|how many learners (?:are )?assigned to me)"
+                + "(?: today)?[?!.]*");
+    }
+
     public ToolSelection identifyIntent(String question) {
 
         if (question == null || question.isBlank()) {
@@ -293,7 +299,7 @@ public class ChatbotIntentService {
             }
         }
 
-        if (containsAny(text, "my assigned learners", "learners assigned to me", "learners are assigned to me", "my learners", "my batch roster")) {
+        if (isAssignedLearnerCount(text) || containsAny(text, "my assigned learners", "learners assigned to me", "learners are assigned to me", "my learners", "my batch roster")) {
             return select(ChatbotToolName.GET_ASSIGNED_LEARNERS);
         }
         if (containsAny(text, "my calendar", "my monthly calendar")) {

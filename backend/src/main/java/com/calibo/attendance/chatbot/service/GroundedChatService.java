@@ -114,12 +114,15 @@ public class GroundedChatService {
         if (restate && history.isEmpty())
             return failure("CLARIFICATION_REQUIRED", "Which topic would you like me to explain?");
         String subject = restate ? history.getLast().question() : question;
+        boolean trainerCount = context.applicationId() == null && ChatbotIntentService.isAssignedLearnerCount(subject);
         boolean knowledgeOnly = generalPolicy(subject) && context.applicationId() == null;
         Optional<ChatPlan> plan;
         if (restate) {
             // A simple restatement has no new parameters. Refresh the previous tools
             // under today's permissions instead of making a second planning request.
             plan = Optional.of(new ChatPlan(history.getLast().tools(), true));
+        } else if (trainerCount) {
+            plan = Optional.of(new ChatPlan(List.of(GET_ASSIGNED_LEARNERS), false));
         } else if (context.applicationId() == null && question.toLowerCase(Locale.ROOT).matches(
                 "how many unread notifications do i have[?!.]?(?: answer in one sentence[.!]?)?")) {
             // The intent and scope are unambiguous. Authorization and fresh reads still run below.
@@ -170,6 +173,12 @@ public class GroundedChatService {
                         ? live.getMyLeaveApplicationById(context.applicationId())
                         : executor.execute(tool, arguments(tool, query));
                 if (result == null) return failure("NO_DATA", "No matching information was found.");
+                if (trainerCount && tool == GET_ASSIGNED_LEARNERS) {
+                    // Use distinct learners across batches. Keep names and roster rows out of count replies.
+                    if (!(result instanceof Map<?, ?> totals) || !(totals.get("totalLearners") instanceof Number count))
+                        return failure("NO_DATA", "The assigned learner count is unavailable.");
+                    result = Map.of("totalLearners", count);
+                }
                 if (tool == GET_MY_LEAVE_APPLICATIONS && context.applicationId() == null)
                     result = ChatbotLeaveResponseService.withSelection(query, result);
                 String fact = tool == GET_MY_LEAVE_APPLICATIONS
@@ -279,7 +288,9 @@ public class GroundedChatService {
             if (reply.isEmpty()) {
                 LOG.info("chatbot fallback stage=answer reason={}", output.isEmpty() ? "unavailable" : "validation");
                 String fallback;
-                if (pendingExample && tools.isEmpty()) {
+                if (trainerCount && tools.equals(List.of(GET_ASSIGNED_LEARNERS))) {
+                    fallback = facts.get("assigned learners");
+                } else if (pendingExample && tools.isEmpty()) {
                     fallback = teluguExample ? TELUGU_PENDING_EXAMPLE : PENDING_EXAMPLE;
                 } else if (tools.equals(List.of(GET_MY_NOTIFICATIONS)) && data instanceof Map<?, ?> totals
                         && totals.get("unreadNotifications") instanceof Number count

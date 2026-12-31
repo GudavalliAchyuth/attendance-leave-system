@@ -53,6 +53,8 @@ class ChatbotIntentServiceTest {
         "How many pending leave applications are there?, GET_PENDING_LEAVE_APPLICATIONS",
         "What is my attendance percentage?, GET_MY_ATTENDANCE_SUMMARY",
         "Show my attendance today, GET_TODAY_ATTENDANCE",
+        "How many assigned learners do I have?, GET_ASSIGNED_LEARNERS",
+        "How many learners are assigned to me?, GET_ASSIGNED_LEARNERS",
         "Show my assigned batches, GET_MY_BATCHES",
         "How many unread notifications do I have?, GET_MY_NOTIFICATIONS",
         "Show my dashboard, GET_MY_DASHBOARD",

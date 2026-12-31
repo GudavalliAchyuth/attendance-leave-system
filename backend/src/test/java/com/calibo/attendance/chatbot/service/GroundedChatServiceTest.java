@@ -160,7 +160,7 @@ class GroundedChatServiceTest {
 
     @Test void explicitFollowUpRefreshesTheLastToolWithoutReplanning() {
         login(Role.TRAINER);
-        when(model.complete(anyString(), anyMap())).thenReturn(Optional.of(plan(GET_ASSIGNED_LEARNERS)),
+        when(model.complete(anyString(), anyMap())).thenReturn(
                 Optional.of("Three assigned learners."),
                 Optional.of("Now there are four."));
         when(executor.execute(GET_ASSIGNED_LEARNERS, Map.of()))
@@ -356,5 +356,29 @@ class GroundedChatServiceTest {
         assertEquals(explanation, translated.message());
         verifyNoInteractions(executor);
         verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
+    }
+
+    @Test void trainerCountFallbackUsesDistinctLearnersAndRefreshesAfterTimeout() {
+        login(Role.TRAINER);
+        when(model.complete(anyString(), anyMap())).thenReturn(Optional.empty());
+        when(executor.execute(GET_ASSIGNED_LEARNERS, Map.of())).thenReturn(
+                Map.of("totalLearners", 3L, "totalAssignments", 5, "records", List.of("private")),
+                Map.of("totalLearners", 0L, "totalAssignments", 0));
+        when(formatter.focusedMessage(eq(GET_ASSIGNED_LEARNERS), any(), anyString()))
+                .thenReturn("3 assigned learners", "0 assigned learners");
+        var first = ask("How many assigned learners do I have?").orElseThrow();
+        assertEquals("RULES", first.answerSource());
+        assertEquals("3 assigned learners", first.message());
+        assertEquals(Map.of("totalLearners", 3L), first.data());
+        var again = ask("Explain that again in simple words.").orElseThrow();
+        assertEquals("0 assigned learners", again.message());
+        verify(executor, times(2)).execute(GET_ASSIGNED_LEARNERS, Map.of());
+        verify(model, never()).complete(anyString(), argThat(m -> m.containsKey("availableTools")));
+    }
+
+    @Test void learnerCannotUseDirectTrainerCount() {
+        login(Role.LEARNER);
+        assertFalse(ask("How many assigned learners do I have?").orElseThrow().success());
+        verifyNoInteractions(executor);
     }
 }
