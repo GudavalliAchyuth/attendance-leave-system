@@ -85,6 +85,23 @@ class AlertMailTest {
         verify(mail, times(1)).sendMessage(anyString(),anyString(),anyString(),anyString());
     }
 
+    @Test void dailySummaryIsOptOutIndependentOfRiskAndNeverReplayedTheNextDay() {
+        var u = account(Role.LEARNER);
+        org.springframework.test.util.ReflectionTestUtils.setField(alerts, "dailyEnabled", true);
+        alerts.daily(u.getId(), day.minusDays(1), "Stale");
+        alerts.learner(u.getId(), day, low);
+        alerts.daily(u.getId(), day, "Present <B1>\nMonth-to-date attendance: 85.00%");
+        alerts.daily(u.getId(), day, "Duplicate");
+        assertTrue(alerts.deliverOne());
+        assertTrue(alerts.deliverOne());
+        assertTrue(alerts.deliverOne());
+        assertFalse(alerts.deliverOne());
+        verify(mail).sendMessage(eq(u.getEmail()), contains("Daily attendance summary"),
+                contains("85.00%"), argThat(html -> html.contains("&lt;B1&gt;<br>") &&
+                        html.contains(origin + "/learner/attendance")));
+        verify(mail, times(2)).sendMessage(anyString(), anyString(), anyString(), anyString());
+    }
+
     @Test void trainerDigestEscapesBatchNamesAndDeduplicates() {
         var u = account(Role.TRAINER);
         for(int i=0;i<2;i++) alerts.trainer(u.getId(), day, Set.of("<B1>", "B2"));

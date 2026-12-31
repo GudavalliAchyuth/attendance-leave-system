@@ -92,6 +92,23 @@ public class AttendanceWatch {
                 "select user_id from notifications where title in (?, ?)", Long.class,
                 learnerTitle, trainerTitle));
         var roster = roster(day);
+        if (now.getHour() >= 17 && alerts.dailyEnabled()) {
+            Map<Long, Map<String, String>> statuses = new LinkedHashMap<>();
+            Map<Long, Member> recipients = new HashMap<>();
+            for (var member : roster.members()) {
+                var snapshot = roster.totals().get(member.id());
+                if (snapshot == null) continue;
+                var mark = snapshot.today().get(member.batchId());
+                if (mark == null) continue;
+                statuses.computeIfAbsent(member.userId(), id -> new TreeMap<>())
+                        .put(member.batch(), DailyAttendanceEmail.status(mark));
+                recipients.put(member.userId(), member);
+            }
+            statuses.forEach((user, batches) -> {
+                var summary = roster.totals().get(recipients.get(user).id()).summary();
+                alerts.daily(user, day, DailyAttendanceEmail.message(day, batches, summary));
+            });
+        }
         Set<Long> pending = new HashSet<>();
         int target = settings.getWarningTarget();
         for (var m : roster.members()) {
