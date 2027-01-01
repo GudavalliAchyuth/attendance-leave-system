@@ -63,6 +63,21 @@ class ProfileRepositoryIntegrationTest
     }
 
     @Test
+    void searchLearnersByUsernameIgnoresCaseAndRespectsStatus() {
+        var profile = createLearner();
+        profile.getUser().setUsername("qa_search_learner");
+        createLearner();
+        flushAndClear();
+
+        var page = PageRequest.of(0, 10);
+        var result = learnerRepository.searchLearners("QA_SEARCH_LEARNER", true, page);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(profile.getId(), result.getContent().get(0).getId());
+        assertTrue(learnerRepository.searchLearners("SEARCH_", false, page).isEmpty());
+        assertEquals(1, learnerRepository.searchLearners("search_", null, page).getTotalElements());
+    }
+
+    @Test
     void searchLearnersByInstitution() {
         createLearner();
 
@@ -140,6 +155,21 @@ class ProfileRepositoryIntegrationTest
                         trainer.getId()
                 )
         );
+    }
+
+    @Test
+    void searchTrainersByUsernameIgnoresCaseAndRespectsStatus() {
+        var profile = createTrainer();
+        profile.getUser().setUsername("qa_search_trainer");
+        createTrainer();
+        flushAndClear();
+
+        var page = PageRequest.of(0, 10);
+        var result = trainerRepository.searchTrainers("QA_SEARCH_TRAINER", true, page);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(profile.getId(), result.getContent().get(0).getId());
+        assertTrue(trainerRepository.searchTrainers("SEARCH_", false, page).isEmpty());
+        assertEquals(1, trainerRepository.searchTrainers("search_", null, page).getTotalElements());
     }
 
     @Test

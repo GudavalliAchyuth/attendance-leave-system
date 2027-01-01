@@ -46,6 +46,7 @@ public interface TrainerRepository
               AND (
                     :keyword = ''
                     OR LOCATE(LOWER(:keyword), LOWER(u.fullName)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(u.username)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(u.email)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(t.trainerCode)) > 0
                     OR LOCATE(

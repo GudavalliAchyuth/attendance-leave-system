@@ -46,6 +46,7 @@ public interface LearnerRepository
               AND (
                     :keyword = ''
                     OR LOCATE(LOWER(:keyword), LOWER(u.fullName)) > 0
+                    OR LOCATE(LOWER(:keyword), LOWER(u.username)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(u.email)) > 0
                     OR LOCATE(LOWER(:keyword), LOWER(l.learnerCode)) > 0
                     OR LOCATE(
