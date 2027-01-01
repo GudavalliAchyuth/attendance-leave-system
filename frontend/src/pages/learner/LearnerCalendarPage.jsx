@@ -87,6 +87,8 @@ export default function LearnerCalendarPage() {
   }, [month, reloadKey]);
 
   function changeMonth(value) {
+    if (value === month) return;
+
     if (!/^\d{4}-\d{2}$/.test(value)) {
       return;
     }

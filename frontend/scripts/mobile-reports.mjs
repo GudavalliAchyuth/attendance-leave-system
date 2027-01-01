@@ -89,3 +89,4 @@ try {
 
 // Run the isolated settings workflow as part of the existing frontend CI check.
 await import('./attendance-policy.mjs');
+await import('./learner-calendar.mjs');
